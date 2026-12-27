@@ -460,6 +460,54 @@ test("spoken words show in the bar and never land in the typed draft", async () 
   assert.equal(get("prompt").hidden, false);
 });
 
+test("the final transcript is plain text with Stop in reach and leaves no draft", async () => {
+  const { get, text, ui, sent, submit } = loadBar();
+  await submit();
+  get("prompt").value = "my draft";
+  const words = "افتح <button> **Save** https://example.com";
+  await ui("partial", "an early guess");
+  await ui("status", "Working");
+  await ui("transcript", words);
+  assert.equal(get("words").textContent, "What Opensky heard");
+  assert.equal(get("sheet").hidden, false);
+  assert.equal(get("sheet").firstChild.dir, "auto");
+  assert.deepEqual(get("sheet").firstChild.children, [words]);
+  assert.ok(text("live").includes(words));
+  assert.equal(get("stop").hidden, false);
+  assert.equal(get("close-reply").hidden, true);
+  get("stop").onclick();
+  assert.deepEqual(sent, [["stop"]]);
+  await ui("reset");
+  assert.equal(text("sheet"), "");
+  assert.equal(text("live"), "");
+  assert.equal(get("prompt").value, "my draft");
+});
+
+test("Escape during the transcript stops the request", async () => {
+  const { ui, submit, key, sent } = loadBar();
+  await submit();
+  await ui("status", "Working");
+  await ui("transcript", "Scroll down");
+  key({ key: "Escape" });
+  assert.deepEqual(sent, [["stop"]]);
+});
+
+test("a transcript clears before work or new speech and cannot replace a review", async () => {
+  const { ui, get, text, submit } = loadBar();
+  await submit();
+  for (const event of ["status", "listening", "review"]) {
+    await ui("status", "Working");
+    await ui("transcript", "Scroll down");
+    assert.equal(text("sheet"), "Scroll down");
+    await ui(event, event === "review" ? true : "Working");
+    assert.equal(get("sheet").hidden, true);
+    assert.equal(text("sheet"), "");
+  }
+  await ui("transcript", "Late");
+  assert.equal(text("words"), "Waiting for you");
+  assert.equal(get("sheet").hidden, true);
+});
+
 test("a typed draft survives a voice session and submits as typed", async () => {
   const { get, sent, ui, submit } = loadBar();
   await submit();

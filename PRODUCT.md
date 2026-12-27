@@ -368,6 +368,7 @@ Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> (<kbd>⌃</kbd> <kbd>Space</kbd> on a M
 | --- | --- | --- |
 | Idle | It’s open with nothing to do | You speak, type or hide it |
 | Listening | It opens, or you press the microphone | You stop talking or start typing |
+| What Opensky heard | You turned on the preview and your computer has finished turning speech into text | After 2 to 8 seconds, or when you interrupt |
 | Working | It’s doing what you asked | It’s done, has a question or is stopped |
 | Asking | The next step could cost you something | You answer, or 24 seconds pass |
 | Paused | You typed, or opened the bar, while it worked | **Carry on** or Stop. To ask for something else, type it or open the bar again |
@@ -421,7 +422,9 @@ On Linux, setup checks for Whisper on this computer. It checks again when you re
 | Only your computer | The normal way on a Mac and on Windows, with ChatGPT, any key or your own server |
 | The AI | In a live conversation. Also with ChatGPT when **Turn speech into text on this computer** is off, or with OpenRouter on Linux when the model understands speech |
 
-**Why it feels quick.** Opensky starts turning your words into text during the short pause at the end of your sentence. If you keep talking, it throws that away and waits. A built-in command such as “Scroll down” can run in [about a quarter of a second](docs/fast-voice.md).
+**Check what Opensky heard.** When this computer turns speech into text, you can turn on **Settings → Voice → Show what Opensky heard**. The bar shows your words for 2 to 8 seconds depending on their length. Press **Stop** or Esc if they’re wrong. Otherwise Opensky continues automatically and still asks for any usual approvals. The preview starts off.
+
+**Why it feels quick.** Opensky starts turning your words into text during the short pause at the end of your sentence. If you keep talking, it throws that away and waits. With the preview off, a built-in command such as “Scroll down” can run in [about a quarter of a second](docs/fast-voice.md).
 
 **When it thinks you’re done.** A whole local shortcut such as “Scroll down” can run after 0.26 seconds of quiet. For longer requests Opensky gives you 1.2 seconds to find the next word. If the AI gets a voice clip directly, Opensky waits 1.2 seconds, or 0.9 seconds with ChatGPT’s **Fast** mode.
 
@@ -456,6 +459,7 @@ When detecting the start of a local request, Opensky limits how much a short noi
 | **VOICE-13** | When speech is turned into text on your computer, only recognized words interrupt a request that’s under way. No new step starts until it’s clear whether a sound was speech. A sound that’s only half read isn’t clear yet. If a noise goes on without words, the work goes on too. If that can’t be found out, the request stops and the bar says why. **Stop** and Esc never wait for that. |
 | **VOICE-14** | On **Automatic**, you can change languages from one request to the next. The languages your computer is set to only decide when it isn’t clear which one you spoke. A language chosen in Settings is always the one that’s used. |
 | **VOICE-15** | One spoken request can last up to 2 minutes. If you’re still talking then, Opensky sends what it has. The rest isn’t used until you pause, so it can’t cancel your request. **Stop** and Esc always work. |
+| **VOICE-16** | The optional preview shows the final local transcript before a shortcut, workflow, screen capture or provider request. It never delays a spoken Stop. Stopping or replacing a request clears the preview and cancels the pending command. |
 
 ### Screens
 
@@ -468,6 +472,7 @@ When detecting the start of a local request, Opensky limits how much a short noi
 <tr>
 <td align="center" width="33%"><img src="design/screens/settings-language.jpg" width="280" alt="Language"><br>Language<br><code>settings-language</code></td>
 <td align="center" width="33%"><img src="design/screens/off-mic-later.jpg" width="280" alt="Microphone turned off later"><br>Microphone turned off later<br><code>off-mic-later</code></td>
+<td align="center" width="33%"><img src="design/screens/bar-transcript.jpg" width="280" alt="What Opensky heard"><br>What Opensky heard<br><code>bar-transcript</code></td>
 </tr>
 </table>
 
@@ -927,6 +932,7 @@ Settings open inside the bar, one page at a time. If you move the bar to a short
 | --- | --- | --- |
 | **Your AI** | The account or key, the model, the speed with ChatGPT, live conversation | What you chose in setup |
 | **Voice** | On or off, the language, who hears you, listening when the bar opens | On, automatic, on your computer, listening. On Linux, the AI hears you if it can |
+| **Voice → Show what Opensky heard** | Briefly show your words before acting when this computer turns speech into text | Off |
 | **Ask before** | [When Opensky asks](#asking-first) | Only when it matters |
 | **Access** | [Each permission](#permissions), and one test for all of them | |
 | **Shortcut** | The keys that open Opensky | Ctrl + Space |

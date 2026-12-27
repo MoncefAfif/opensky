@@ -126,6 +126,9 @@
   overflow-wrap: anywhere;
   user-select: text;
 }
+#sheet[data-kind="transcript"] .reply {
+  white-space: pre-wrap;
+}
 .reply > * + * {
   margin-top: 10px;
 }

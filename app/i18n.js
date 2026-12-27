@@ -560,6 +560,10 @@ const korean = {
   "Say it instead of typing": "입력하는 대신 말하세요",
   "You can still type": "계속 입력할 수 있습니다",
   "Start listening when Opensky opens": "Opensky를 열 때 듣기 시작",
+  "Show what Opensky heard": "Opensky가 들은 내용 표시",
+  "Pause briefly so you can read your words before Opensky acts.":
+    "Opensky가 실행하기 전에 말한 내용을 읽을 수 있도록 잠시 기다려요.",
+  "What Opensky heard": "Opensky가 들은 내용",
   "{service} hears you directly while you talk.":
     "말하는 동안 {service}에서 음성을 직접 듣습니다.",
   "Turn speech into text on {computer}": "{computer}에서 음성을 텍스트로 변환",
@@ -1464,6 +1468,10 @@ const simplifiedChinese = {
   "Say it instead of typing": "用说话代替打字",
   "You can still type": "你仍可以打字",
   "Start listening when Opensky opens": "打开 Opensky 时开始聆听",
+  "Show what Opensky heard": "显示 Opensky 听到的内容",
+  "Pause briefly so you can read your words before Opensky acts.":
+    "Opensky 执行操作前会稍作停顿，让你看清识别出的内容。",
+  "What Opensky heard": "Opensky 听到的内容",
   "{service} hears you directly while you talk.":
     "说话时，{service} 会直接听到你的声音。",
   "Turn speech into text on {computer}": "在{computer}上把语音转成文字",
@@ -2414,6 +2422,10 @@ const traditionalChinese = {
   "Say it instead of typing": "以語音代替打字",
   "You can still type": "你仍可以打字",
   "Start listening when Opensky opens": "開啟 Opensky 時開始聆聽",
+  "Show what Opensky heard": "顯示 Opensky 聽到的內容",
+  "Pause briefly so you can read your words before Opensky acts.":
+    "Opensky 執行操作前會稍作停頓，讓你看清辨識出的內容。",
+  "What Opensky heard": "Opensky 聽到的內容",
   "{service} hears you directly while you talk.":
     "說話時，{service} 會直接聽到你的聲音。",
   "Turn speech into text on {computer}": "在{computer}上把語音轉成文字",

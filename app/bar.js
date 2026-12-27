@@ -142,7 +142,11 @@ function show(next, text = "") {
   mode = next;
   said = text;
   hint = "";
-  if (!["idle", "listening"].includes(next)) closeSheet();
+  if (
+    $("sheet").dataset.kind === "transcript" ||
+    !["idle", "listening"].includes(next)
+  )
+    closeSheet();
   announce(next === "listening" ? tr("Listening") : text);
   refresh();
 }
@@ -228,7 +232,7 @@ function reply(text) {
 // Replacing the sheet on each update drops keyboard focus and text selection.
 function showReply(text) {
   const next = reply(text);
-  const current = document.querySelector("#sheet .reply");
+  const current = document.querySelector('#sheet[data-kind="reply"] .reply');
   if (!current) return openSheet("reply", next);
   const top = current.scrollTop;
   const focused = current.contains(document.activeElement);
@@ -564,7 +568,7 @@ document.onkeydown = (e) => {
   }
   if (e.key !== "Escape") return typeInstead(e);
   if (!$("settings").hidden) settingsBack();
-  else if (lesson) sky.send("stop");
+  else if (lesson || $("sheet").dataset.kind === "transcript") sky.send("stop");
   else if (!$("sheet").hidden) {
     const { kind } = $("sheet").dataset;
     if (kind === "notice" && updateRequest === undefined)
@@ -858,6 +862,27 @@ sky.on("ui", async (name, data) => {
       mode = "working";
       said = tr("Answering");
       showReply(data);
+      break;
+    }
+    case "transcript": {
+      if (!voice || mode !== "working") break;
+      const title = tr("What Opensky heard");
+      said = title;
+      openSheet(
+        "transcript",
+        h(
+          ".reply",
+          {
+            role: "region",
+            "aria-label": title,
+            dir: "auto",
+            lang: input.lang,
+            tabindex: "0",
+          },
+          data,
+        ),
+      );
+      announce(title + ". " + data);
       break;
     }
     case "partial":

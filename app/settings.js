@@ -425,6 +425,14 @@ const pages = {
           attempt((on) => set("autoListen", on)),
         ),
       hearing(),
+      prefs.voice &&
+        prefs.hears === "here" &&
+        toggles(
+          tr("Show what Opensky heard"),
+          tr("Pause briefly so you can read your words before Opensky acts."),
+          prefs.showTranscript,
+          attempt((on) => set("showTranscript", on)),
+        ),
     ];
   },
   language() {

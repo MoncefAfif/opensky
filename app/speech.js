@@ -167,6 +167,12 @@ class Speech {
       });
   }
   async transcript(audio, signal, pending) {
+    const text = await this.finalText(audio, signal, pending);
+    if (text && this.onTranscript && !signal.aborted)
+      await this.onTranscript(text, signal);
+    return text;
+  }
+  async finalText(audio, signal, pending) {
     if (signal.aborted) {
       pending?.controller.abort(signal.reason);
       signal.throwIfAborted();

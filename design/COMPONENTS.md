@@ -42,6 +42,7 @@ Opensky’s home. Everything in daily use grows out of it and returns to it.
 | Idle | “Ask Opensky…” in `text-3` | Microphone |
 | Pointed at or typing | Their words | Settings, microphone |
 | Listening | Voice shape | Stop |
+| Preview | “What Opensky heard” with the final words in a plain text sheet below | Spinner, stop |
 | Working | What it’s doing, such as “Reading your budget” | Spinner, stop |
 | Waiting | “Waiting for you” | Small voice shape, stop |
 | Recording | Red dot, “Recording, 0:04 of 0:10” | Stop |
@@ -56,7 +57,7 @@ Opensky’s home. Everything in daily use grows out of it and returns to it.
 
 ## Sheet
 
-`.sheet` · see `bar-reply`, `settings`, `ask-send`
+`.sheet` · see `bar-reply`, `bar-transcript`, `settings`, `ask-send`
 
 The bar, opened downward. The bar stays as its top row.
 

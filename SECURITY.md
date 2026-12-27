@@ -245,6 +245,7 @@ The updater checks the file against the SHA-512 digest in the release metadata. 
 - On startup, Opensky keeps its provider credentials in the main process and removes variables ending in `_API_KEY` from the environment it passes to other apps. This leaves your shell unchanged. If an app needs its own key, launch it separately.
 - Both OpenRouter connections use the same key. Removing it affects both. TrustedRouter, Vercel AI Gateway, DeepSeek, Google and OpenAI each have their own key.
 - Opensky also stores how far you got in setup, your shortcut, where its icon appears and whether voice is on.
+- **Show what Opensky heard** saves only an on/off choice (`showTranscript`, off by default). When enabled, the bar briefly displays the final local transcript as plain text. Anyone looking at your screen can read it. The preview adds no transcript history, permissions or network requests.
 - Opensky stores custom instructions and connection preferences in plain text in Electron’s user data directory. Keep secrets out of custom instructions.
 - To save settings, Opensky creates a temporary file named `preferences.json.<random ID>` in that directory with the same key encryption and owner-only file mode. It replaces `preferences.json` only after flushing the new file to the disk and closing it. A failed save removes the temporary file. An abrupt process exit can leave a temporary copy behind.
 

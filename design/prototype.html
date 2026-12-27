@@ -3769,6 +3769,13 @@
               dock(bar("listen"));
               talk = true;
             },
+            transcript: () =>
+              dock(
+                sheet(
+                  bar("work", "What Opensky heard"),
+                  '<div dir="auto">Show me where I went over budget this month.</div>',
+                ),
+              ),
             work: () => dock(bar("work", "Reading your budget", { w: 340 })),
             reply: () => {
               $("#over1").insertAdjacentHTML(
@@ -4328,6 +4335,18 @@
                     ),
                   )
                 : `<p class="tip">${S.live ? `${S.ai} hears you directly while Live conversation is on.` : `Speech is turned into text on ${here()}. The sound is never saved or sent.`}</p>`
+            }${
+              S.voice && !S.live && !(S.ai === "ChatGPT" && S.set.away)
+                ? line(
+                    "Show what Opensky heard",
+                    "Pause briefly so you can read your words before Opensky acts.",
+                    sw(
+                      !!S.set.showTranscript,
+                      "showTranscript",
+                      "Show what Opensky heard",
+                    ),
+                  )
+                : ""
             }`,
           );
         },
@@ -5752,6 +5771,12 @@
               "Listening",
               "The ridge follows the voice.",
               () => mode("listen"),
+            ],
+            [
+              "bar-transcript",
+              "What Opensky heard",
+              "Read the words and press Stop if Opensky misheard you.",
+              () => mode("transcript"),
             ],
             [
               "bar-working",

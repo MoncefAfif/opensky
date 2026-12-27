@@ -887,12 +887,14 @@ test("a problem with your own server is worded for it in every language", () => 
 test("a window can only store the settings it is meant to change", () => {
   assert.equal(setOption({}, "reviewMode", "all").reviewMode, "all");
   assert.equal(setOption({ a: 1 }, "show", "dock").a, 1);
+  assert.equal(setOption({}, "showTranscript", true).showTranscript, true);
   for (const [name, value] of [
     ["reviewMode", "clicks"],
     ["onboarded", true],
     ["secret", "x"],
     ["__proto__", {}],
     ["voice", "yes"],
+    ["showTranscript", "false"],
     ["preferences", "x".repeat(3001)],
     ["setupStep", "../x"],
   ])

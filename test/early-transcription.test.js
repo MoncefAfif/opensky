@@ -274,6 +274,40 @@ for (const Client of [LocalVision, Vercel, CustomGateway]) {
   });
 }
 
+test("new speech replaces a pending transcript before it can run", async () => {
+  for (const Client of [LocalVision, Vercel, CustomGateway]) {
+    const { client, input, actions, errors } = setup(Client, (n) =>
+      n === 1 ? "Zoom in" : "Zoom out",
+    );
+    const first = Promise.withResolvers();
+    const shown = [];
+    client.speech.onTranscript = (text, signal) => {
+      shown.push({ text, signal });
+      if (shown.length === 1) return first.promise;
+    };
+    input(60);
+    await tick();
+    assert.deepEqual(actions, []);
+    assert.equal(shown[0].text, "Zoom in");
+    input(10, true);
+    input(60);
+    await tick();
+    assert.ok(shown[0].signal.aborted);
+    first.resolve();
+    await tick();
+    assert.deepEqual(
+      shown.map((p) => p.text),
+      ["Zoom in", "Zoom out"],
+    );
+    assert.deepEqual(
+      actions.map((step) => step.text),
+      ["primary+-"],
+    );
+    assert.deepEqual(errors, []);
+    client.close();
+  }
+});
+
 test("a stopped caller never starts or keeps a local transcription", async () => {
   const { Speech } = require("../app/speech");
   const speech = new Speech();

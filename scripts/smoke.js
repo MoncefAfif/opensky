@@ -362,12 +362,17 @@ app
     });
     // With ChatGPT, people choose whether it hears them. Other AIs only say so.
     const choice = row("Turn speech into text");
+    const transcript = row("Show what Opensky heard");
     await open("voice");
     assert.equal(await run(`!!${choice}`), false);
+    assert.equal((await prefs()).showTranscript, false);
     for (const hears of ["ai", "here"]) {
       // In one go, so the real settings can't redraw the page in between.
       const text = await run(
-        `applyPrefs({ ...prefs, provider: "chatgpt", voice: false }); openSettings("voice"); if (${choice}) throw Error("shown with voice off"); applyPrefs({ ...prefs, hears: "${hears}", voice: true }); openSettings("voice"); { const choice = ${choice}; const text = choice.textContent; choice.click(); text }`,
+        `applyPrefs({ ...prefs, provider: "chatgpt", voice: false }); openSettings("voice"); if (${choice} || ${transcript}) throw Error("shown with voice off");
+        applyPrefs({ ...prefs, hears: "${hears}", voice: true }); openSettings("voice");
+        if (!!${transcript} !== ${hears === "here"}) throw Error("transcript needs local speech");
+        { const choice = ${choice}; const text = choice.textContent; choice.click(); text }`,
       );
       assert.equal(text.includes("ChatGPT hears you"), hears === "ai");
       await until(
@@ -375,6 +380,15 @@ app
         "the choice to be saved",
       );
     }
+    await run(
+      'applyPrefs({ ...prefs, hears: "here", voice: true }); openSettings("voice")',
+    );
+    await run(`${transcript}.click()`);
+    await until(
+      () => saved().showTranscript === true,
+      "the transcript choice to be saved",
+    );
+    assert.equal((await prefs()).showTranscript, true);
     // On a short display the page scrolls and the window never grows past it.
     const reduced = await run(
       'matchMedia("(prefers-reduced-motion: reduce)").matches',
@@ -1747,9 +1761,15 @@ app
     await check(
       '$("words").offsetWidth > 0 && innerWidth > 240 && $("stop").getBoundingClientRect().right <= innerWidth',
     );
+    bar.webContents.send("ui", "status", "Working");
+    bar.webContents.send("ui", "transcript", "مرحبا <button> ".repeat(80));
+    await check(
+      '$("sheet").dataset.kind === "transcript" && !$("sheet").querySelector("button") && $("sheet").scrollWidth <= $("sheet").clientWidth && $("sheet").getBoundingClientRect().bottom <= innerHeight + 1 && !$("stop").hidden',
+    );
     const idle = "!voice && !stream && !context";
     await run('$("stop").click()');
     await check(idle);
+    await check('$("sheet").hidden && !$("sheet").textContent');
     console.log("Automatic listening with synthetic audio and Stop passed");
     // Simulate a worklet rejecting after Stop and a successful restart.
     await run(`{

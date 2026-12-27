@@ -943,6 +943,7 @@ function settings() {
     startAtLoginError: loginStatus.error,
     startedAtLogin,
     voice: config.voice !== false,
+    showTranscript: config.showTranscript === true,
     autoListen: listensOnOpen(config, {
       voiceHere: !!whisper,
       direct: hearsDirectly(),
@@ -3556,6 +3557,51 @@ ipcMain.handle("voice", async (event, automatic = false, trialId) => {
     if (requested === epoch) stop(error.message);
   }
 });
+// Only the final local words get a reading interval. This is before routing,
+// including shortcuts that never take a picture or ask a provider.
+async function previewTranscript(text, signal) {
+  if (spokenStop(text)) return;
+  // Carry on must never replay the previous request if this one is interrupted.
+  request = undefined;
+  const token = epoch;
+  const version = barFocusVersion;
+  const hands = guard.hands();
+  // If the badges expire, a bare “click” must not turn into a regular click.
+  const numbered =
+    numbers.active &&
+    Number.isInteger(numberCommand(text, true, config.language));
+  const revision = numbers.revision;
+  const check = () => {
+    signal.throwIfAborted();
+    if (token !== epoch || !voice || bar.isDestroyed())
+      throw Error("Cancelled");
+    const now = guard.hands();
+    if (
+      version !== barFocusVersion ||
+      now.clicks !== hands.clicks ||
+      now.strokes !== hands.strokes ||
+      bar.isFocused() ||
+      !bar.isVisible() ||
+      reviewing()
+    )
+      throw Error("Paused · You took control");
+  };
+  if (voiceHandoff && !(await voiceHandoff))
+    throw Error("Paused · You took control");
+  check();
+  const target = await keyboardTarget(signal, check);
+  check();
+  ui("transcript", text);
+  // Longer requests need more time to read. Stop and new speech abort the wait.
+  const ms = Math.min(8000, Math.max(2000, text.length * 60));
+  await delay(ms, undefined, { signal });
+  check();
+  const current = target && (await keyboardTarget(signal, check, target));
+  check();
+  if (current !== target || (numbered && revision !== numbers.revision))
+    throw Error("Paused · The target changed. Ask again.");
+  status(tr("Working"));
+}
 async function startListening(requested, automatic) {
   if (windowOnly.active) {
     if (!automatic)
@@ -3587,6 +3633,9 @@ async function startListening(requested, automatic) {
   const client = connect();
   if (requested !== epoch) return;
   if (!client.speech?.recognize) numbers.clear();
+  else
+    client.speech.onTranscript =
+      config.showTranscript === true ? previewTranscript : undefined;
   if (client.voiceReady) {
     watchEscape();
     busy = true;

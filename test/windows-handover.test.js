@@ -125,7 +125,9 @@ function desktop(t, { locale = "en", gap = 8, access } = {}) {
     hide: () => state.switchTo("next"),
     showInactive() {},
     webContents: {
-      send(_, name, data) {
+      send(channel, name, data) {
+        if (channel === "ui" && name === "transcript")
+          state.onTranscript?.(data);
         if (name === "end") {
           state.ended.push({ ...data.notice, ...data });
           state.onEnd?.();
@@ -353,6 +355,8 @@ function desktop(t, { locale = "en", gap = 8, access } = {}) {
         barTyped: (input) => barTyped(input),
         set busy(value) { busy = value; },
         set asks(value) { config.reviewMode = value; },
+        set showTranscript(value) { config.showTranscript = value; },
+        numbers,
         set previous(value) { previous = value; },
         get voice() { return voice; },
         get connected() { return !!live; },
@@ -2201,6 +2205,85 @@ test("the bar and Stop stay visible while waiting for local speech recognition",
   assert.equal(desk.api.voice, false);
   assert.deepEqual(desk.sent, []);
   assert.deepEqual(desk.ended, []);
+});
+
+async function speak(t, words, { preview, interrupt, numbered } = {}) {
+  const desk = desktop(t);
+  if (preview) desk.api.showTranscript = true;
+  const { client, push } = await spokenRequest(t, desk);
+  t.after(() => desk.api.stop());
+  if (numbered) desk.api.numbers.targets = [{}];
+  const start = desk.now;
+  const shown = [];
+  desk.onTranscript = (text) => {
+    const entry = { text, at: desk.now, visible: desk.bar.isVisible() };
+    shown.push(entry);
+    desk.later(1999, () => (entry.stillVisible = desk.bar.isVisible()));
+    if (interrupt) desk.later(1000, () => interrupt(desk));
+  };
+  let pressed;
+  const press = desk.driver.press;
+  desk.driver.press = (key) => {
+    pressed = desk.now;
+    press(key);
+  };
+  client.speech.recognize = async () => words;
+  push(10, true);
+  push(60);
+  await new Promise(setImmediate);
+  return { desk, start, shown, pressed };
+}
+
+test("a spoken shortcut runs without a transcript or delay by default", async (t) => {
+  const { desk, start, shown, pressed } = await speak(t, "Zoom in");
+  assert.deepEqual(shown, []);
+  assert.deepEqual(desk.sent, [["editor", "primary+="]]);
+  assert.ok(pressed - start < 500);
+});
+
+test("the transcript stays visible for two seconds before the shortcut runs", async (t) => {
+  const { desk, shown, pressed } = await speak(t, "Zoom in", { preview: true });
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].text, "Zoom in");
+  assert.ok(shown[0].visible);
+  assert.ok(shown[0].stillVisible);
+  assert.ok(pressed - shown[0].at >= 2000);
+  assert.deepEqual(desk.sent, [["editor", "primary+="]]);
+});
+
+test("Stop, a different window or user input during the transcript prevents the shortcut", async (t) => {
+  for (const interrupt of [
+    (d) => d.api.stop(),
+    (d) => d.switchTo("chat"),
+    (d) => d.clicks++,
+    (d) => d.strokes++,
+  ]) {
+    const { desk, shown } = await speak(t, "Zoom in", {
+      preview: true,
+      interrupt,
+    });
+    assert.equal(shown.length, 1);
+    assert.deepEqual(desk.sent, []);
+  }
+});
+
+test("a numbered choice cannot turn into a plain click when badges expire during the preview", async (t) => {
+  const { desk, shown } = await speak(t, "click", {
+    preview: true,
+    numbered: true,
+    interrupt: (d) => d.api.numbers.clear(),
+  });
+  assert.equal(shown.length, 1);
+  assert.equal(desk.api.voice, false);
+  assert.deepEqual(desk.sent, []);
+  assert.ok(!desk.asked);
+});
+
+test("spoken Stop bypasses the transcript and its delay", async (t) => {
+  const { desk, start, shown } = await speak(t, "Stop", { preview: true });
+  assert.deepEqual(shown, []);
+  assert.equal(desk.now, start);
+  assert.equal(desk.api.voice, false);
 });
 
 test("only a final standalone spoken Stop closes the session before any picture or model request", async (t) => {
