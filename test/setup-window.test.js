@@ -64,6 +64,19 @@ test("the practice panel keeps its width while it follows its text", (t) => {
   for (let i = 0; i < 500; i++) setup.fitCoach(150);
   whole();
 
+  // On a narrow portrait screen, leave room for the controls first.
+  for (const [width, panel] of [
+    [390, 320],
+    [320, 304],
+    [240, 224],
+  ]) {
+    Object.assign(workArea, { width, height: 500 });
+    screen.emit("display-metrics-changed");
+    t.mock.timers.tick(500);
+    assert(Math.abs(bounds.width - panel) <= 1, `It is ${bounds.width} wide`);
+    assert(bounds.x >= 0 && bounds.x + bounds.width <= width);
+  }
+
   // With another scale, Windows moves the panel after it reported the change,
   // and its page may have nothing to report.
   scale = 1;

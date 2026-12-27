@@ -210,7 +210,7 @@ Floats below System Settings. Left: a 74 tile to drag. Right: the instruction, w
 
 `#coach` · see `practice-1`, `practice-3`
 
-A panel at the bottom of the real desktop, 70 from each side. `title` heading with the words to say, one line of support, three dots, back and **Skip**. After a task, Skip becomes **Continue**. It never covers the bar or the window being used.
+A panel at the bottom of the real desktop, normally at least 70 from each side. On narrow screens the margins shrink to 8 before the panel scales below 320 wide. `title` heading with the words to say, one line of support, three dots, back and **Skip**. After a task, Skip becomes **Continue**. It never covers the bar or the window being used.
 
 ## Summary chips
 
