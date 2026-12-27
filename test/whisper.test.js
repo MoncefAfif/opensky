@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { WhisperServer, files, programs } = require("../app/whisper");
+const { Speech } = require("../app/speech");
 const { ModelServer } = require("../app/on-device");
 const LocalVision = require("../app/local-vision");
 const {
@@ -114,6 +115,78 @@ test("on Windows, speech goes before programs that use the whole processor", asy
   });
   assert.match(await refused.server.start(), /^http:/);
   assert.equal(refused.launched.length, 1);
+});
+
+test("one Windows server follows the load between clips, excluding its own work", async (t) => {
+  t.after(() => usePackagedWhisper(null));
+  t.mock.method(os, "availableParallelism", () => 16);
+  let idle = 0;
+  let user = 0;
+  const advance = (busy) => {
+    user += busy * 5;
+    idle += (100 - busy) * 5;
+  };
+  t.mock.method(os, "cpus", () =>
+    Array(16).fill({ times: { idle, user, sys: 0, nice: 0, irq: 0 } }),
+  );
+  const { server, launched } = fixture();
+  usePackagedWhisper(server);
+  await server.start();
+  const counts = [];
+  const send = async (url, { body }) => {
+    counts.push(body.get("opensky_threads"));
+    advance(100);
+    return healthy(url);
+  };
+  const speak = () => transcribe(wav, send, new AbortController().signal, "en");
+  advance(100); // Activity before the first word shouldn't count.
+  const speech = new Speech(() => {}, assert.fail, undefined, 16000);
+  speech.useLocalTranscription(assert.fail);
+  for (let i = 0; i < 4; i++) speech.push(Buffer.alloc(640, 20));
+  for (const busy of [10, 25, 30, 25, 20, 10]) {
+    advance(busy);
+    await speak();
+  }
+  await speak(); // No elapsed CPU time.
+  for (let i = 0; i < 10; i++) advance(0);
+  await speak(); // Stale sample.
+  assert.deepEqual(counts, ["8", "8", null, null, null, "8", null, null]);
+  assert.equal(launched.length, 1);
+});
+
+test("smaller PCs, other builds and unavailable CPU counters keep the launch count", async (t) => {
+  let processors = 16;
+  t.mock.method(os, "availableParallelism", () => processors);
+  let reads = 0;
+  t.mock.method(os, "cpus", () => {
+    reads++;
+    throw Error("No counters");
+  });
+  for (const options of [
+    { platform: "darwin" },
+    { arch: "arm64" },
+    { translated: true },
+    { list: ["whisper-server-compat.exe"] },
+    {
+      prioritize() {
+        throw Error("EACCES");
+      },
+    },
+    { processors: 8 },
+  ]) {
+    processors = options.processors ?? 16;
+    const { server } = fixture(options);
+    await server.start();
+    server.sampleLoad();
+    assert.equal(server.useEightThreads(), false);
+  }
+  assert.equal(reads, 0);
+  processors = 16;
+  const { server } = fixture();
+  await server.start();
+  server.sampleLoad();
+  assert.equal(server.useEightThreads(), false);
+  assert(reads > 0);
 });
 
 test("a slow packaged Whisper skips previews and still runs the final command", async (t) => {

@@ -82,6 +82,12 @@ function serverBuilds(target, system = platform, cpu = arch, beside = ported) {
 
 // builds: what to call each program and the flags it needs.
 function compile({ name, source, target, flags, builds, output }) {
+  // The pinned server only accepts a thread count at launch. Allow the
+  // Windows x64 app to request eight for one clip on the same loaded model.
+  const patch =
+    target === "whisper-server" && platform === "win32" && arch === "x64"
+      ? join(recipe, "whisper-threads.patch")
+      : null;
   const options = [
     ...shared,
     ...(platform === "win32"
@@ -98,7 +104,8 @@ function compile({ name, source, target, flags, builds, output }) {
     JSON.stringify([source, options.slice(0, -1 - flags.length), flags]) +
       JSON.stringify(builds) +
       fs.readFileSync(join(recipe, "parent.cpp")) +
-      fs.readFileSync(join(recipe, "parent.cmake")),
+      fs.readFileSync(join(recipe, "parent.cmake")) +
+      (patch ? fs.readFileSync(patch) : ""),
   );
   if (
     [...Object.keys(builds), "LICENSE"].every((file) =>
@@ -118,7 +125,9 @@ function compile({ name, source, target, flags, builds, output }) {
       ["fetch", "-q", "--depth", "1", source.url, source.commit],
       checkout,
     );
+    if (patch) run("git", ["config", "core.autocrlf", "false"], checkout);
     run("git", ["checkout", "-q", "FETCH_HEAD"], checkout);
+    if (patch) run("git", ["apply", "--whitespace=error", patch], checkout);
     for (const [file, extra] of Object.entries(builds)) {
       const dir = join(work, file);
       run("cmake", ["-S", checkout, "-B", dir, ...options, ...extra]);

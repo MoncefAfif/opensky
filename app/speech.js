@@ -1,4 +1,4 @@
-const { canPreviewSpeech } = require("./local-services");
+const { canPreviewSpeech, sampleSpeechLoad } = require("./local-services");
 
 // The renderer sends 20 ms mono PCM16 blocks at the provider’s native rate.
 function wave(data, rate = 24000) {
@@ -341,6 +341,7 @@ class Speech {
       if (this.parts.length > 14) this.parts.shift();
       this.loud = loud ? this.loud + 1 : 0;
       if (this.loud >= onsetBlocks) {
+        if (this.recognize) sampleSpeechLoad();
         const prefix = this.parts;
         // The work can end while its last interruption is still being read.
         this.held =

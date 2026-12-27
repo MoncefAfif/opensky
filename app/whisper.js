@@ -30,6 +30,21 @@ const illegalInstruction = 0xc000001d;
 // with four, one busy program made “Scroll down” take 9 seconds, not 1.3.
 const threads = () => Math.min(4, Math.max(1, os.availableParallelism() - 1));
 
+function cpuTime() {
+  try {
+    const cpus = os.cpus();
+    let idle = 0;
+    let total = 0;
+    for (const { times } of cpus) {
+      idle += times.idle;
+      total += times.idle + times.user + times.sys + times.nice;
+    }
+    if (cpus.length) return { idle, total, count: cpus.length };
+  } catch {
+    // Keep the launch count when Windows can't report processor time.
+  }
+}
+
 function freePort() {
   return new Promise((resolve, reject) => {
     const server = createServer();
@@ -58,7 +73,7 @@ class PackagedServer {
       translated = false,
     } = {},
   ) {
-    Object.assign(this, { dir, platform, arch, spawn, prioritize });
+    Object.assign(this, { dir, platform, arch, spawn, prioritize, translated });
     Object.assign(this, { request, timeout });
     // It would run these programs too, but several times slower than its own.
     const own = forArm(list[0]);
@@ -187,12 +202,43 @@ class WhisperServer extends PackagedServer {
   // It only works while someone waits for their words. Windows would make it
   // take turns with programs that keep every processor busy.
   started(child) {
+    this.adaptive = this.eight = false;
+    this.sample = undefined;
     if (this.platform !== "win32") return;
     try {
       this.prioritize(child.pid, os.constants.priority.PRIORITY_ABOVE_NORMAL);
+      this.adaptive =
+        this.arch === "x64" &&
+        !this.translated &&
+        this.programs[0] === "whisper-server.exe" &&
+        os.availableParallelism() >= 16;
     } catch {
       // It’s only slower.
     }
+  }
+  // Measure while someone speaks, not while Whisper is using the processor.
+  // After a preview, start again for the rest of the same command.
+  sampleLoad() {
+    if (this.adaptive) this.sample = cpuTime();
+  }
+  useEightThreads() {
+    const before = this.sample;
+    this.sample = undefined;
+    const after = before && cpuTime();
+    if (after && before.count === after.count) {
+      const elapsed = after.total - before.total;
+      const idle = after.idle - before.idle;
+      const ms = elapsed / after.count;
+      // Ignore brief or stale samples. Separate thresholds keep small
+      // changes near the boundary from switching every clip.
+      if (ms >= 100 && ms <= 3000 && idle >= 0 && idle <= elapsed) {
+        const busy = (elapsed - idle) / elapsed;
+        this.eight = busy < (this.eight ? 0.3 : 0.2);
+        return this.eight;
+      }
+    }
+    this.eight = false;
+    return false;
   }
   async warm(url, options) {
     // Transcribe silence once. This loads the graphics code on a Mac and finds
@@ -214,6 +260,7 @@ class WhisperServer extends PackagedServer {
     if (!res.ok) throw Error("Whisper returned " + res.status + ".");
     await res.arrayBuffer();
     this.inferenceMs = performance.now() - started;
+    this.sampleLoad();
   }
 }
 module.exports = {

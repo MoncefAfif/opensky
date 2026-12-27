@@ -1,0 +1,16 @@
+diff --git a/examples/server/server.cpp b/examples/server/server.cpp
+--- a/examples/server/server.cpp
++++ b/examples/server/server.cpp
+@@ -515,7 +515,12 @@ void get_req_parameters(const Request & req, whisper_params & params)
+     if (req.has_file("audio_ctx"))
+     {
+         params.audio_ctx = std::stof(req.get_file_value("audio_ctx").content);
+     }
++    if (params.n_threads == 4 && req.has_file("opensky_threads") &&
++        req.get_file_value("opensky_threads").content == "8")
++    {
++        params.n_threads = 8;
++    }
+     if (req.has_file("word_thold"))
+     {
+         params.word_thold = std::stof(req.get_file_value("word_thold").content);

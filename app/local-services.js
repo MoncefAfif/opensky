@@ -17,6 +17,9 @@ let packaged = null;
 function usePackagedWhisper(server) {
   packaged = server;
 }
+function sampleSpeechLoad() {
+  packaged?.sampleLoad?.();
+}
 function canPreviewSpeech(intervalMs) {
   // The packaged server transcribes silence at startup. Use its time until
   // a real clip gives us a better estimate. Keep neither clip.
@@ -300,6 +303,7 @@ async function transcribe(wav, request, signal, language, tr) {
   const audio = Buffer.from(wav.split(",")[1], "base64");
   const limit = whisperTimeout * parts(audio);
   const window = server?.inferenceMs >= 300 && speechWindow(audio);
+  const eight = server?.useEightThreads?.();
   async function read(spoken, report) {
     const form = new FormData();
     form.append(
@@ -308,6 +312,7 @@ async function transcribe(wav, request, signal, language, tr) {
       "command.wav",
     );
     if (window) form.append("audio_ctx", window);
+    if (eight) form.append("opensky_threads", "8");
     form.append("response_format", report ? "verbose_json" : "json");
     form.append("temperature", "0");
     form.append("language", spoken);
@@ -381,12 +386,14 @@ async function transcribe(wav, request, signal, language, tr) {
     // with less padding can queue a much slower preview ahead of the command.
     const elapsed = performance.now() - started;
     server.inferenceMs = window ? (elapsed * fullWindow) / window : elapsed;
+    server.sampleLoad?.();
   }
   return text;
 }
 module.exports = {
   WhisperUnavailable,
   usePackagedWhisper,
+  sampleSpeechLoad,
   expectLanguages,
   canPreviewSpeech,
   studioId,
