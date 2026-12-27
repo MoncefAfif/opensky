@@ -106,6 +106,7 @@
           "filter": [
             "whisper-server.exe",
             "whisper-server-compat.exe",
+            "whisper-server-vulkan.exe",
             "whisper-server-arm64.exe",
             "ggml-base-q5_1.bin",
             "LICENSE"

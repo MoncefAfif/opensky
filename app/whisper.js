@@ -9,18 +9,23 @@ const { wave } = require("./speech");
 
 // scripts/whisper.js builds these files for the installer.
 const model = "ggml-base-q5_1.bin";
+const vulkan = "whisper-server-vulkan.exe";
 const modelDigest =
   "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898";
-function programs(platform, arch = process.arch) {
+function programs(platform, arch = process.arch, withVulkan = false) {
   if (platform !== "win32") return ["whisper-server"];
   return arch === "arm64"
     ? ["whisper-server.exe"]
-    : ["whisper-server.exe", "whisper-server-compat.exe"];
+    : [
+        "whisper-server.exe",
+        "whisper-server-compat.exe",
+        ...(withVulkan ? [vulkan] : []),
+      ];
 }
 // What the x64 package calls the same program built for Windows on ARM.
 const forArm = (program) => program.replace(/\.exe$/, "-arm64.exe");
-const files = (platform, arch) => [
-  ...programs(platform, arch),
+const files = (platform, arch, withVulkan) => [
+  ...programs(platform, arch, withVulkan),
   model,
   "LICENSE",
 ];
@@ -54,7 +59,6 @@ class PackagedServer {
     } = {},
   ) {
     Object.assign(this, { dir, platform, arch, spawn, request, timeout });
-    this.translated = translated;
     // It would run these programs too, but several times slower than its own.
     const own = forArm(list[0]);
     this.programs =
@@ -87,13 +91,14 @@ class PackagedServer {
     }
     throw failure ?? Error("Opensky is closing.");
   }
-  async open(program) {
+  async open(program, timeout = this.timeout) {
     const port = await freePort();
     if (this.closed) throw Error("Opensky is closing.");
     // Web pages can send requests to a local port, so the path is a secret.
     const path = "/" + randomBytes(16).toString("hex");
     const url = "http://127.0.0.1:" + port + path;
-    const child = this.spawn(join(this.dir, program), this.args(port, path), {
+    const args = this.args(port, path, program);
+    const child = this.spawn(join(this.dir, program), args, {
       cwd: this.folder(),
       windowsHide: true,
       // The server exits when this pipe closes, even if Opensky crashes.
@@ -119,7 +124,7 @@ class PackagedServer {
     exited.catch(() => {});
     child.stdin?.on("error", () => {});
     try {
-      await Promise.race([exited, this.check(url, controller.signal)]);
+      await Promise.race([exited, this.check(url, controller.signal, timeout)]);
     } catch (error) {
       // A crash can break the connection before its exit code arrives. Wait a
       // moment for the code, since it decides which build to try next.
@@ -137,11 +142,8 @@ class PackagedServer {
     if (this.child !== child) throw Error("The server stopped.");
     return (this.url = url);
   }
-  async check(url, stopped) {
-    const signal = AbortSignal.any([
-      stopped,
-      AbortSignal.timeout(this.timeout),
-    ]);
+  async check(url, stopped, timeout) {
+    const signal = AbortSignal.any([stopped, AbortSignal.timeout(timeout)]);
     const options = { redirect: "error", signal };
     for (;;) {
       const res = await this.request(url + "/health", options).catch(() => {});
@@ -163,19 +165,37 @@ class PackagedServer {
 }
 
 class WhisperServer extends PackagedServer {
+  constructor(dir, options = {}) {
+    super(dir, options);
+    this.windowsX64 =
+      this.platform === "win32" && this.arch === "x64" && !options.translated;
+    this.tryVulkan =
+      this.windowsX64 && !options.list && existsSync(join(dir, vulkan));
+  }
+  async launch() {
+    // Try the optional build once, with silence only. A missing driver, a
+    // failed warm-up or a later crash leaves the usual CPU path intact.
+    if (this.tryVulkan) {
+      this.tryVulkan = false;
+      try {
+        return await this.open(vulkan, Math.min(15000, this.timeout));
+      } catch (error) {
+        if (this.closed) throw error;
+      }
+    }
+    return super.launch();
+  }
   available() {
     return files(this.platform, this.arch).every((name) =>
       existsSync(join(this.dir, name)),
     );
   }
-  args(port, path) {
-    // The x64 CPU build defaults to at most four threads. Leave half the
-    // available processors for the desktop and cap the gain at eight threads.
+  args(port, path, program = this.programs[0]) {
+    // Both x64 builds can run on the CPU, even when Vulkan loads. Increase
+    // Whisper's four-thread limit only when half the processors can stay free.
     const threads =
-      this.platform === "win32" &&
-      this.arch === "x64" &&
-      !this.translated &&
-      this.programs[0] === "whisper-server.exe"
+      this.windowsX64 &&
+      (program === "whisper-server.exe" || program === vulkan)
         ? Math.min(8, Math.floor(os.availableParallelism() / 2))
         : 0;
     // Use a relative model path. The server can't open one that contains
@@ -214,6 +234,7 @@ module.exports = {
   files,
   programs,
   forArm,
+  vulkan,
   model,
   modelDigest,
 };

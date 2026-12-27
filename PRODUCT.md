@@ -425,6 +425,8 @@ On Linux, setup checks for Whisper on this computer. It checks again when you re
 
 On a Windows x64 PC with at least ten available processor threads, the standard speech program can use half of them, up to eight. Older processors that need the compatibility version keep the usual limit of four.
 
+An [optional Windows x64 build](CONTRIBUTING.md#try-speech-on-a-windows-graphics-card) can use the graphics card for speech. It tries Vulkan once with silence before taking any speech. If that program can’t start within 15 seconds, Opensky uses the local CPU version. If it stops later, the next request uses the CPU. No driver or model is downloaded when you speak.
+
 **When it thinks you’re done.** A whole local shortcut such as “Scroll down” can run after 0.26 seconds of quiet. For longer requests Opensky gives you 1.2 seconds to find the next word. If the AI gets a voice clip directly, Opensky waits 1.2 seconds, or 0.9 seconds with ChatGPT’s **Fast** mode.
 
 **Changing your mind while it works.** Say what you want instead. When speech is turned into text on your computer, Opensky stops the earlier request as soon as it recognizes a word, not at the first sound. A door, a cough or a keyboard doesn’t interrupt it. Until it knows what a sound was, it doesn’t start the next step.

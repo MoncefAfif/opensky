@@ -8,10 +8,16 @@ const { helperFile } = require("../app/controls/windows");
 // The programs beside the app are signed with it. Compare each whole folder, so
 // nothing left over from an earlier build can ship. Returns the ones for Windows
 // on ARM, which a package for testing can leave out.
-function verifyPrograms(root, platform, arch, digest = modelDigest) {
+function verifyPrograms(
+  root,
+  platform,
+  arch,
+  digest = modelDigest,
+  withVulkan = false,
+) {
   const ported = [];
   const folders = {
-    whisper: files(platform, arch),
+    whisper: files(platform, arch, withVulkan),
     llama: [program(platform), "LICENSE"],
     ...(platform === "win32" && { controls: [helperFile] }),
   };

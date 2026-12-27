@@ -99,7 +99,14 @@ function verifyResources(root, electronPlatformName, cpu, projectDir) {
     return;
   }
   // Voice must work on a computer with nothing else installed.
-  const ported = verifyPrograms(root, electronPlatformName, cpu);
+  const withVulkan = process.env.OPENSKY_WHISPER_VULKAN === "1";
+  const ported = verifyPrograms(
+    root,
+    electronPlatformName,
+    cpu,
+    undefined,
+    withVulkan,
+  );
   const name = "koffi-" + electronPlatformName + "-" + cpu;
   const binding = join(
     root,
@@ -126,7 +133,7 @@ function verifyResources(root, electronPlatformName, cpu, projectDir) {
       [binding, cpu],
       [join(root, "llama", "llama-server.exe"), cpu],
       ...require("../app/whisper")
-        .programs("win32", cpu)
+        .programs("win32", cpu, withVulkan)
         .map((file) => [join(root, "whisper", file), cpu]),
       ...ported.map((file) => [join(root, file), "arm64"]),
     ]) {

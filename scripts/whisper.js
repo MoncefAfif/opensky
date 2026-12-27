@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const { join } = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
-const { model, modelDigest } = require("../app/whisper");
+const { model, modelDigest, vulkan } = require("../app/whisper");
 const {
   compile,
   folder,
@@ -76,12 +76,19 @@ async function main() {
   const output = folder("whisper");
   // Both programs read the same model.
   if (!ported) await download(output);
+  const builds = serverBuilds("whisper-server");
+  if (platform === "win32" && process.arch === "x64" && !ported) {
+    if (process.env.OPENSKY_WHISPER_VULKAN === "1")
+      builds[vulkan] = ["-DGGML_AVX2=ON", "-DGGML_VULKAN=ON"];
+    // A previous opt-in build must not enlarge the next ordinary package.
+    else fs.rmSync(join(output, vulkan), { force: true });
+  }
   compile({
     name: "Speech recognition",
     source,
     target: "whisper-server",
     flags: ["-DWHISPER_BUILD_IS_DEV=OFF", "-DWHISPER_BUILD_TESTS=OFF"],
-    builds: serverBuilds("whisper-server"),
+    builds,
     output,
   });
 }

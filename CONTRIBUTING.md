@@ -101,6 +101,22 @@ Build Windows packages on Windows. The program that reads other apps’ buttons 
 
 The x64 package also carries both servers for Windows on ARM, where the app itself runs in emulation. `npm run servers:arm64` builds them on an x64 PC with Visual Studio’s ARM64 C++ tools and Clang. Without them the package still works and prints a warning, but a release needs them.
 
+### Try speech on a Windows graphics card
+
+Windows x64 builds use the CPU by default. To compare them with Vulkan, install the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home) on the build machine. CMake needs `VULKAN_SDK`, `glslc` and the SPIR-V headers. In PowerShell, keep the flag set while building, testing and verifying this package.
+
+```powershell
+$env:OPENSKY_WHISPER_VULKAN = "1"
+npm run pack -- --publish never
+npm run test:whisper -- dist/win-unpacked/resources/whisper
+```
+
+This adds `whisper-server-vulkan.exe` beside both CPU programs. All three use the same model. The test starts each program separately so a startup failure can’t be hidden by switching programs. A driver can still run the Vulkan build on the CPU. Check GPU activity when measuring. Report the first start separately because compiling shaders can take several seconds.
+
+To return to the ordinary build, run `Remove-Item Env:OPENSKY_WHISPER_VULKAN` and rebuild. The build removes the extra program from its output. The flag does not change the ARM or Mac builds.
+
+### Check a package
+
 For a native Windows ARM development build, use ARM64 Node 24 and Visual Studio with the ARM64 C++ tools and ClangCL. Run `npm run pack -- --arm64 --publish never`. The [ARM job](.github/workflows/windows-arm.yml) checks the packaged programs and runs `node scripts/check-device-model.js dist/win-arm64-unpacked/resources/llama`. This downloads the same two pinned Qwen files as setup (1.9 GB) to a temporary directory, asks about a synthetic image and deletes the files. It records separate startup and response times. No microphone, screen capture or desktop input is involved.
 
 Run `npm run dist -- --publish never` on the OS and architecture you’re targeting. For Linux x64, you can use `npm run dist:linux`. Building on the target OS lets npm install the correct optional Koffi binary.

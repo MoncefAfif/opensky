@@ -48,7 +48,7 @@ function fixture(options = {}) {
     options.launched?.(child);
     return child;
   };
-  const server = new WhisperServer("/speech", {
+  const server = new WhisperServer(options.dir ?? "/speech", {
     platform: "win32",
     arch: "x64",
     request: healthy,
@@ -157,6 +157,100 @@ test("a slow packaged Whisper skips previews and still runs the final command", 
   await new Promise(setImmediate);
   assert.equal(calls, 2);
   assert.equal(actions.length, 1);
+});
+
+function withVulkan(t, options = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-vulkan-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, "whisper-server-vulkan.exe"), "");
+  const result = fixture({ dir, ...options });
+  t.after(() => result.server.close());
+  return result;
+}
+
+test("a Windows x64 build can warm Vulkan once and recover on CPU after a crash", async (t) => {
+  t.mock.method(os, "availableParallelism", () => 16);
+  const { server, launched } = withVulkan(t);
+  assert.equal(server.available(), false, "the CPU files are still required");
+  await Promise.all([server.start(), server.start()]);
+  assert.deepEqual(
+    launched.map((c) => c.program),
+    ["whisper-server-vulkan.exe"],
+  );
+  const { args } = launched[0];
+  assert.equal(args[args.indexOf("--threads") + 1], "8");
+  launched[0].emit("exit", 1);
+  assert.equal(launched.length, 1);
+  await server.start();
+  assert.equal(launched[1].program, "whisper-server.exe");
+});
+
+test("a missing Vulkan driver falls back to the CPU before transcribing any speech", async (t) => {
+  const { server, launched } = withVulkan(t, {
+    launched(child) {
+      if (child.program === "whisper-server-vulkan.exe")
+        setImmediate(() => child.emit("exit", 0xc0000135));
+    },
+    request: async (url) =>
+      launched.length === 1 ? { ok: false } : healthy(url),
+  });
+  await server.start();
+  assert.deepEqual(
+    launched.map((c) => c.program),
+    ["whisper-server-vulkan.exe", "whisper-server.exe"],
+  );
+});
+
+test("a stalled Vulkan warm-up falls back locally without losing the compatible build", async (t) => {
+  const { server, launched } = withVulkan(t, {
+    timeout: 50,
+    launched(child) {
+      if (child.program === "whisper-server.exe")
+        setImmediate(() => child.emit("exit", 0xc000001d));
+    },
+    request: async (url, { signal }) => {
+      if (launched.length < 3 && url.endsWith("/inference"))
+        return new Promise((_, reject) =>
+          signal.addEventListener("abort", () => reject(signal.reason)),
+        );
+      return healthy(url);
+    },
+  });
+  await server.start();
+  assert(launched[0].killed);
+  assert.deepEqual(
+    launched.map((c) => c.program),
+    [
+      "whisper-server-vulkan.exe",
+      "whisper-server.exe",
+      "whisper-server-compat.exe",
+    ],
+  );
+});
+
+test("ARM, translated apps and explicit CPU checks never try the Vulkan file", async (t) => {
+  for (const options of [
+    { arch: "arm64" },
+    { translated: true },
+    { list: ["whisper-server.exe"] },
+    { platform: "darwin" },
+  ]) {
+    const { server, launched } = withVulkan(t, options);
+    await server.start();
+    assert.doesNotMatch(launched[0].program, /vulkan/);
+  }
+});
+
+test("closing during Vulkan startup never starts a second program", async (t) => {
+  const { server, launched } = withVulkan(t, {
+    launched(child) {
+      child.kill = () => setImmediate(() => child.emit("exit", null));
+      setImmediate(() => server.close());
+    },
+    request: async () => ({ ok: false }),
+  });
+  await assert.rejects(server.start());
+  assert.equal(launched.length, 1);
 });
 
 test("a processor without AVX moves to the compatible build and stays there", async () => {

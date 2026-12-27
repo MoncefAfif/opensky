@@ -54,7 +54,8 @@ async function main() {
     readFileSync(path.join(__dirname, "../test/fixtures/stop-listening.pcm")),
     16000,
   );
-  for (const program of programs(process.platform)) {
+  const withVulkan = process.env.OPENSKY_WHISPER_VULKAN === "1";
+  for (const program of programs(process.platform, process.arch, withVulkan)) {
     const server = new WhisperServer(folder, { list: [program] });
     assert(server.available(), "Incomplete speech files in " + folder);
     usePackagedWhisper(server);

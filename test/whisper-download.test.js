@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const { tmpdir } = require("node:os");
-const { join } = require("node:path");
+const { dirname, join } = require("node:path");
 const { compileFunction } = require("node:vm");
 const { model } = require("../app/whisper");
 const { digest, serverBuilds } = require("../scripts/native-build");
@@ -25,7 +25,7 @@ const busy = (after) =>
     headers: after == null ? {} : { "Retry-After": after },
   });
 
-function build(t, replies, cached) {
+function build(t, replies, cached, env = {}) {
   const output = fs.mkdtempSync(join(tmpdir(), "opensky-speech-"));
   t.after(() => fs.rmSync(output, { recursive: true, force: true }));
   const file = join(output, model);
@@ -34,7 +34,10 @@ function build(t, replies, cached) {
     waits = [];
   const done = new Promise((resolve, reject) => {
     const mocks = {
-      "../app/whisper": { model, modelDigest: digest(sample) },
+      "../app/whisper": {
+        ...require("../app/whisper"),
+        modelDigest: digest(sample),
+      },
       "./native-build": {
         platform: "win32",
         os: "win",
@@ -52,11 +55,30 @@ function build(t, replies, cached) {
         return replies.shift() ?? assert.fail("unexpected request");
       },
       { log() {}, error: (message) => reject(Error(message)) },
-      { argv: [] },
+      { argv: [], arch: "x64", env },
     );
   });
   return { done, file, urls, waits };
 }
+
+test("an optional Vulkan build keeps both CPU programs and their flags", async (t) => {
+  const cpu = await build(t, [], sample).done;
+  const gpu = await build(t, [], sample, { OPENSKY_WHISPER_VULKAN: "1" }).done;
+  const usual = serverBuilds("whisper-server", "win32", "x64");
+  assert.deepEqual(cpu.builds, usual);
+  assert.deepEqual(gpu.builds, {
+    ...usual,
+    "whisper-server-vulkan.exe": ["-DGGML_AVX2=ON", "-DGGML_VULKAN=ON"],
+  });
+});
+
+test("a normal build leaves out the previous Vulkan executable", async (t) => {
+  const cpu = build(t, [new Response(sample)]);
+  const stale = join(dirname(cpu.file), "whisper-server-vulkan.exe");
+  fs.writeFileSync(stale, "old build");
+  await cpu.done;
+  assert(!fs.existsSync(stale));
+});
 
 test("Whisper retries the pinned model after a 429, honoring seconds and HTTP dates", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 11, 21) });

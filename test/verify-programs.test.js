@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { verifyPrograms } = require("../scripts/verify-programs");
-const { files, model } = require("../app/whisper");
+const { files, model, vulkan } = require("../app/whisper");
 const { program } = require("../app/on-device");
 const { helperFile } = require("../app/controls/windows");
 const { build } = require("../package.json");
@@ -24,7 +24,8 @@ for (const [platform, key, arch] of [
   test(`${key} ${arch} packages only the expected speech and model files`, (t) => {
     const root = fs.mkdtempSync(join(tmpdir(), "opensky-programs-"));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-    const check = () => verifyPrograms(root, platform, arch, digest);
+    const check = (gpu = false) =>
+      verifyPrograms(root, platform, arch, digest, gpu);
     for (const [name, expected] of Object.entries(folders)) {
       fs.mkdirSync(join(root, name));
       for (const file of expected)
@@ -34,6 +35,19 @@ for (const [platform, key, arch] of [
         );
     }
     check();
+    if (key === "win") {
+      const gpu = join(root, "whisper", vulkan);
+      if (arch === "x64")
+        assert.throws(
+          () => check(true),
+          /Missing whisper component whisper-server-vulkan/,
+        );
+      fs.writeFileSync(gpu, "x64");
+      assert.throws(() => check(), /Unexpected file in whisper/);
+      if (arch === "x64") check(true);
+      else assert.throws(() => check(true), /Unexpected file in whisper/);
+      fs.unlinkSync(gpu);
+    }
     if (key === "win" && arch === "arm64") {
       const extra = join(root, "whisper", "whisper-server-compat.exe");
       fs.writeFileSync(extra, "x64");
@@ -57,12 +71,17 @@ for (const [platform, key, arch] of [
     for (const { to, filter } of build[key].extraResources) {
       const allowed =
         key === "win" && arch === "arm64"
-          ? filter.filter((name) => name !== "whisper-server-compat.exe")
+          ? filter.filter(
+              (name) => name !== "whisper-server-compat.exe" && name !== vulkan,
+            )
           : filter;
       const own = (name) => name.endsWith("-arm64.exe");
       assert.deepEqual(
         allowed.filter((name) => !own(name)).sort(),
-        [...folders[to]].sort(),
+        (to === "whisper"
+          ? files(platform, arch, true)
+          : [...folders[to]]
+        ).sort(),
       );
       assert.deepEqual(
         allowed.filter(own),
