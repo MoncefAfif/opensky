@@ -2,6 +2,7 @@ const childProcess = require("node:child_process");
 const { randomBytes } = require("node:crypto");
 const { existsSync } = require("node:fs");
 const { createServer } = require("node:net");
+const os = require("node:os");
 const { join } = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 const { wave } = require("./speech");
@@ -53,6 +54,7 @@ class PackagedServer {
     } = {},
   ) {
     Object.assign(this, { dir, platform, arch, spawn, request, timeout });
+    this.translated = translated;
     // It would run these programs too, but several times slower than its own.
     const own = forArm(list[0]);
     this.programs =
@@ -167,10 +169,20 @@ class WhisperServer extends PackagedServer {
     );
   }
   args(port, path) {
+    // The x64 CPU build defaults to at most four threads. Leave half the
+    // available processors for the desktop and cap the gain at eight threads.
+    const threads =
+      this.platform === "win32" &&
+      this.arch === "x64" &&
+      !this.translated &&
+      this.programs[0] === "whisper-server.exe"
+        ? Math.min(8, Math.floor(os.availableParallelism() / 2))
+        : 0;
     // Use a relative model path. The server can't open one that contains
     // characters outside the Windows code page, like some account names.
     return [
       ["--host", "127.0.0.1", "--port", String(port)],
+      threads > 4 ? ["--threads", String(threads)] : [],
       ["--request-path", path, "--model", model],
     ].flat();
   }

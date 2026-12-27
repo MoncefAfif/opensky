@@ -12,6 +12,7 @@ const {
   transcribe,
   usePackagedWhisper,
   expectLanguages,
+  canPreviewSpeech,
   WhisperUnavailable,
 } = require("../app/local-services");
 
@@ -76,6 +77,36 @@ test("the packaged server is private to Opensky and starts once", async () => {
     new URL(await other.server.start()).pathname,
     new URL(a).pathname,
   );
+});
+
+test("Windows Whisper uses more than four threads only with room to spare", (t) => {
+  let available;
+  t.mock.method(os, "availableParallelism", () => available);
+  const threads = (options) => {
+    const args = fixture(options).server.args(8178, "/test");
+    const at = args.indexOf("--threads");
+    return at < 0 ? null : args[at + 1];
+  };
+  for (const [count, expected] of [
+    [2, null],
+    [4, null],
+    [8, null],
+    [9, null],
+    [10, "5"],
+    [12, "6"],
+    [15, "7"],
+    [16, "8"],
+    [64, "8"],
+  ]) {
+    available = count;
+    assert.equal(threads(), expected, String(count));
+  }
+  assert.equal(threads({ platform: "darwin" }), null);
+  assert.equal(threads({ platform: "linux" }), null);
+  assert.equal(threads({ arch: "arm64" }), null);
+  assert.equal(threads({ translated: true }), null);
+  assert.equal(threads({ list: ["whisper-server-arm64.exe"] }), null);
+  assert.equal(threads({ list: ["whisper-server-compat.exe"] }), null);
 });
 
 test("a slow packaged Whisper skips previews and still runs the final command", async (t) => {
@@ -407,6 +438,39 @@ test("a slow warm-up helps the first short command without trimming a word", asy
   usePackagedWhisper(null);
   await speak(2, 90);
   assert.deepEqual(sizes, ["1024", "1112", null, null, null]);
+});
+
+test("a barely fast enough short window does not put a full preview ahead of the next command", async (t) => {
+  const { wave } = require("../app/speech");
+  const { server } = fixture();
+  t.after(() => {
+    server.close();
+    usePackagedWhisper(null);
+  });
+  usePackagedWhisper(server);
+  await server.start();
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const wav = wave(Buffer.alloc(32000), 16000);
+  const { signal } = new AbortController();
+  server.inferenceMs = 420;
+  for (const [ms, size, preview] of [
+    [290, "1024", false],
+    [190, "1024", true],
+    [310, null, false],
+  ]) {
+    await transcribe(
+      wav,
+      async (_, { body }) => {
+        assert.equal(body.get("audio_ctx"), size);
+        now += ms;
+        return ok({ text: "Scroll down." });
+      },
+      signal,
+      "en",
+    );
+    assert.equal(canPreviewSpeech(300), preview);
+  }
 });
 
 test("a timeout changes only the next request on the same server and never resends audio", async (t) => {
