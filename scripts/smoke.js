@@ -57,6 +57,11 @@ if (process.platform === "darwin") {
     return !access.refuse;
   };
 }
+// Windows never asks. The switch of a hosted machine is really off.
+if (process.platform === "win32") {
+  access.microphone = "granted";
+  systemPreferences.getMediaAccessStatus = (kind) => access[kind];
+}
 // The screen is simulated here. Don’t ask GNOME to share the real one.
 delete process.env.WAYLAND_DISPLAY;
 delete process.env.OPENSKY_WAYLAND_LOCAL;
@@ -1385,8 +1390,10 @@ app
           $("go").removeEventListener(type, press);`);
         await run("panel.onmouseleave()");
         console.log("Pointing at the microphone keeps its click target");
-        // A microphone that macOS turned off leads to its switch, not to Whisper.
-        if (process.platform === "darwin") {
+        // A microphone that macOS or Windows turned off leads to its switch,
+        // not to Whisper.
+        if (process.platform !== "linux") {
+          access.microphone = "denied";
           await run("beginVoice()");
           await notice("can’t hear you");
           assert.deepEqual(requests, []);

@@ -76,15 +76,16 @@ module.exports = async function checkSetup({
   } else {
     await next();
     await title("Let Opensky hear you");
-    if (mac) {
-      access.refuse = true;
-      await next();
-      await title("The microphone is off");
-      access.refuse = false;
-    }
+    // A Mac asks and hears “no”. On Windows the switch was off all along.
+    if (mac) access.refuse = true;
+    else access.microphone = "denied";
+    await next();
+    await title("The microphone is off");
+    access.refuse = false;
     await run('view.querySelector(".foot .link").click()');
   }
   await title("Choose your AI");
+  if (process.platform === "win32") access.microphone = "granted";
   assert.equal(await run("prefs.voice"), false);
 
   // Every way in has its own screen, and each one leads back.

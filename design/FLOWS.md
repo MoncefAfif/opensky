@@ -40,6 +40,7 @@ Nothing is asked for, installed or sent on this screen.
 | --- | --- | --- |
 | They press **Don’t Allow** | macOS won’t ask twice. Opensky says so and opens the exact page | `off-mic`, `off-mic-settings` |
 | They turn it on there | Opensky notices within a second and continues by itself | `voice-try` |
+| Windows blocks the microphone | The same page says so, before or after they press the button. **Open Microphone Settings** opens the switch, and turning it on continues by itself | `off-mic` |
 | They choose **Continue without voice** or **Type instead** | Setup carries on, and every later step says “type” instead of “say” | `ai` |
 | They’re on Linux | Opensky checks for local Whisper. When it’s ready, they can turn on the microphone. Otherwise they can open the guide or type. Coming back from the guide checks again | `linux-voice`, `mic` |
 | Nothing is heard for 8 seconds | The sentence under the heading suggests checking the right microphone is selected. **Skip** stays | `voice-try` |
@@ -263,7 +264,7 @@ Each of these says what happened, what still works and the next step. None of th
 
 | What happened | Way back | Screen |
 | --- | --- | --- |
-| The microphone was turned off later | **Turn on** opens the page. Typing works | `off-mic-later` |
+| The microphone was turned off later, or none is connected | **Turn on** opens the page. Typing works. Opening the bar says it once | `off-mic-later` |
 | No internet | Quick commands work. **Try again** | `off-offline` |
 | The service refused the key | **Paste a new key** | `off-key` |
 | The plan’s limit was reached | **Use another AI** | `off-limit` |

@@ -19,6 +19,7 @@ let prefs,
   download,
   wave;
 const mac = () => prefs.platform === "darwin";
+const micOff = () => ["settings", "restricted"].includes(prefs.permissions.mic);
 const here = () =>
   tr(
     mac()
@@ -239,9 +240,7 @@ const screens = {
       return;
     }
     const linuxRetry = prefs.platform === "linux" && trouble === "mic";
-    const off =
-      (trouble === "mic" && !linuxRetry) ||
-      (mac() && ["settings", "restricted"].includes(prefs.permissions.mic));
+    const off = (trouble === "mic" && !linuxRetry) || micOff();
     const act = off ? micSettings : askMicrophone;
     const button = h(
       "button.micbig" + (off ? ".no" : ""),
@@ -1291,21 +1290,25 @@ async function askMicrophone() {
   const permissions = await sky.invoke("permissions", "askMic");
   if (visit !== token) return;
   prefs = { ...saved, permissions };
-  if (mac() && prefs.permissions.mic !== "ready") return go("mic", "mic");
+  if (micOff() || (mac() && prefs.permissions.mic !== "ready"))
+    return go("mic", "mic");
   go("voice");
 }
 async function micSettings() {
   if (!prefs.voice) prefs = await sky.invoke("set", "voice", true);
-  await sky.invoke("permissions", "mic");
-  if (!mac()) go("voice");
+  prefs.permissions = await sky.invoke("permissions", "mic");
+  if (!mac() && !micOff()) go("voice");
 }
-// macOS doesn't tell apps about the switch, so look for it.
+// Neither macOS nor Windows tells apps about the switch, so look for it.
 async function watchMicrophone() {
   const mine = token;
   while (mine === token) {
     await pause(800);
     prefs = await sky.invoke("settings");
-    if (mine === token && mac() && prefs.permissions.mic === "ready")
+    if (
+      mine === token &&
+      (mac() ? prefs.permissions.mic === "ready" : !micOff())
+    )
       return go("voice");
   }
 }

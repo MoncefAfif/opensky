@@ -200,6 +200,54 @@ test("leaving ChatGPT before readiness cannot change the current AI", async () =
   ]);
 });
 
+test("setup waits for the microphone's switch in Windows, then goes on by itself", async () => {
+  const prefs = {
+    platform: "win32",
+    voice: true,
+    languages: [],
+    permissions: { mic: "settings" },
+  };
+  const asked = [];
+  const page = renderSetup(prefs, async (name, action) => {
+    if (name === "permissions") asked.push(action);
+    if (name === "permissions") return prefs.permissions;
+    if (name === "settings") return prefs;
+    if (name === "setup" && action === "listen") asked.push(action);
+    return new Promise(() => {});
+  });
+  const looks = [];
+  Object.assign(page, {
+    examples: [],
+    setTimeout: (look, ms) => ms === 800 && looks.push(look),
+  });
+  const look = async () => {
+    looks.shift()();
+    await new Promise(setImmediate);
+  };
+  page.emit("go", "mic");
+  assert.equal(page.heading, "The microphone is off");
+  assert.equal(page.button.textContent, "Open Microphone Settings");
+  await page.button.onclick();
+  // Trying again now would only be refused again.
+  await look();
+  assert.deepEqual(asked, ["mic"]);
+  assert.deepEqual(page.sent, [["step", "mic"]]);
+  prefs.permissions = { mic: "test" };
+  await look();
+  assert.deepEqual(asked, ["mic", "listen"]);
+  assert.deepEqual(page.sent.at(-1), ["step", "voice"]);
+  assert.equal(looks.length, 0);
+
+  // Turned off after setup had opened. The button says so at once.
+  prefs.permissions = { mic: "test" };
+  page.emit("prefs", { ...prefs });
+  page.emit("go", "mic");
+  assert.equal(page.heading, "Let Opensky hear you");
+  prefs.permissions = { mic: "settings" };
+  await page.button.onclick();
+  assert.equal(page.heading, "The microphone is off");
+});
+
 test("a rejected ChatGPT choice stays in setup and does not advance", async () => {
   const page = renderSetup(
     { platform: "darwin", onboarded: true, provider: "here" },

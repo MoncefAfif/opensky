@@ -120,7 +120,11 @@ function trouble(message, { connection, platform, tr, original = message }) {
       title: "Opensky can’t hear you",
       text: "Check that the microphone is on and that Opensky may use it. You can still type.",
       left: dismiss("Type instead"),
-      right: { label: "Turn on", act: "mic" },
+      // Linux has no page for it.
+      right:
+        platform === "linux"
+          ? { label: "Try again", act: "listen" }
+          : { label: "Turn on", act: "mic" },
     },
     access: {
       title: "Opensky isn’t allowed to click",

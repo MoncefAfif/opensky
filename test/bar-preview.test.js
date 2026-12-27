@@ -155,6 +155,10 @@ function loadBar(options = {}) {
     sandbox.platform = options.platform;
     vm.runInContext("prefs = { platform }", sandbox);
   }
+  if (options.prefs) {
+    sandbox.saved = options.prefs;
+    vm.runInContext("prefs = saved; settled = true", sandbox);
+  }
   const text = (node) =>
     typeof node === "string"
       ? node
@@ -741,6 +745,47 @@ test("only the current voice startup error reaches the bar after reset", async (
     assert.equal(get("sheet").dataset.kind === "notice", shown, next);
     await ui("reset");
   }
+});
+
+test("a microphone that can't be used gets words that help, once on opening", async () => {
+  let refused = true;
+  const track = { stop() {}, readyState: "live" };
+  const { get, sent, submit, ui } = loadBar({
+    prefs: {
+      onboarded: true,
+      configured: true,
+      autoListen: true,
+      permissions: { mic: "test" },
+    },
+    getUserMedia: async () => {
+      if (refused)
+        throw new DOMException("Requested device not found", "NotFoundError");
+      return { getTracks: () => [track], getAudioTracks: () => [track] };
+    },
+  });
+  const opened = async () => {
+    sent.length = 0;
+    await ui("opened");
+    await new Promise(setImmediate);
+    const stopped = sent.filter(([name]) => name === "stop");
+    await ui("reset");
+    // The browser's own words never show.
+    assert.equal(get("sheet").hidden, true);
+    return stopped;
+  };
+  // The main process knows what to say about "microphone".
+  assert.deepEqual(await opened(), [["stop", "microphone"]]);
+  assert.deepEqual(await opened(), [["stop"]]);
+  // Somebody who asks to speak hears about it every time.
+  sent.length = 0;
+  await submit();
+  assert.deepEqual(sent, [["stop", "microphone"]]);
+  await ui("reset");
+  // After it worked, a new problem is news again.
+  refused = false;
+  assert.deepEqual(await opened(), []);
+  refused = true;
+  assert.deepEqual(await opened(), [["stop", "microphone"]]);
 });
 
 test("the bar keeps setup's trial number with the microphone request", async () => {

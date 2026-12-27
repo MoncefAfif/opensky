@@ -830,6 +830,9 @@ test("every problem names a way forward", () => {
     assert.ok(page.left.label && page.title && page.text);
     assert.doesNotMatch(page.title + page.text, /\{|undefined/);
   }
+  // Linux has no page with a switch to open.
+  const deaf = trouble("Check your microphone", { platform: "linux", tr });
+  assert.deepEqual(deaf.right, { label: "Try again", act: "listen" });
   // After “no”, trying again asks the question again. It never just acts.
   assert.equal(unanswered("no", "send", tr).title, "Not sent");
   assert.equal(unanswered("timeout", "pay", tr).right.act, "carry");

@@ -386,19 +386,35 @@ function stopListening() {
   reset();
   sky.send("stop");
 }
+let silent = false;
 async function startVoice(automatic, trialId) {
   const v = version;
   const session = await sky.invoke("voice", automatic, trialId);
   if (v !== version || !session) return;
   voice = true;
   show("listening");
-  const mic = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-  });
+  const mic = await navigator.mediaDevices
+    .getUserMedia({
+      audio: {
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: true,
+      },
+    })
+    .catch(() => null);
   if (v !== version) {
-    mic.getTracks().forEach((t) => t.stop());
+    mic?.getTracks().forEach((t) => t.stop());
     return;
   }
+  // No microphone is connected, or the system or another app keeps it. Opening
+  // the bar says so once. Later only somebody who asks to speak hears about it.
+  if (!mic) {
+    const known = automatic && silent;
+    silent = true;
+    sky.send("stop", ...(known ? [] : ["microphone"]));
+    return reset();
+  }
+  silent = false;
   stream = mic;
   function audioFailed() {
     if (v !== version) return;

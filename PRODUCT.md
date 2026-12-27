@@ -165,7 +165,7 @@ The order matters. Voice comes before the AI, because hearing it work is the mom
 | Step | What happens |
 | --- | --- |
 | Welcome | Shows three sample requests. Nothing is asked for, installed or sent |
-| Microphone | One button. A Mac asks for permission, Windows doesn’t |
+| Microphone | One button. A Mac asks for permission. Windows doesn’t, but if its switch is off, setup says so, opens it and goes on by itself once it’s on |
 | Try your voice | You say “Scroll down” and a list scrolls |
 | Your AI | [Four ways in](#your-ai), or **Decide later** |
 | Permissions | [On a Mac and on Linux](#permissions). Windows doesn’t need this step |
@@ -315,7 +315,7 @@ Opensky can only see and click if your computer allows it. Each system does this
 | | What it asks for | How |
 | --- | --- | --- |
 | Mac | Microphone, seeing the screen, and clicking and typing | The system asks for the microphone. For the other two, you drag Opensky into a list in System Settings |
-| Windows | Nothing up front | The microphone has a switch in Windows Settings |
+| Windows | Nothing up front | The microphone has a switch in Windows Settings. While it’s off, setup, the menu and **Settings → Access** say so and open it |
 | Linux, GNOME with Wayland | Sharing the screen and remote control | One system dialog covers both |
 | Linux, X11 and Hyprland | Nothing, but it needs [a few desktop tools](docs/linux.md) | You install them |
 
@@ -459,7 +459,8 @@ When detecting the start of a local request, Opensky limits how much a short noi
 | **VOICE-13** | When speech is turned into text on your computer, only recognized words interrupt a request that’s under way. No new step starts until it’s clear whether a sound was speech. A sound that’s only half read isn’t clear yet. If a noise goes on without words, the work goes on too. If that can’t be found out, the request stops and the bar says why. **Stop** and Esc never wait for that. |
 | **VOICE-14** | On **Automatic**, you can change languages from one request to the next. The languages your computer is set to only decide when it isn’t clear which one you spoke. A language chosen in Settings is always the one that’s used. |
 | **VOICE-15** | One spoken request can last up to 2 minutes. If you’re still talking then, Opensky sends what it has. The rest isn’t used until you pause, so it can’t cancel your request. **Stop** and Esc always work. |
-| **VOICE-16** | The optional preview shows the final local transcript before a shortcut, workflow, screen capture or provider request. It never delays a spoken Stop. Stopping or replacing a request clears the preview and cancels the pending command. |
+| **VOICE-16** | If Opensky can’t use the microphone, because none is connected, the system blocks it or another app keeps it, the bar says so in your language and you can still type. Opening the bar says it once, not every time. Pressing the microphone always does. |
+| **VOICE-17** | The optional preview shows the final local transcript before a shortcut, workflow, screen capture or provider request. It never delays a spoken Stop. Stopping or replacing a request clears the preview and cancels the pending command. |
 
 ### Screens
 
