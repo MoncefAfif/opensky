@@ -194,17 +194,20 @@ function windows() {
       BigInt.asIntN(64, (BigInt(y) << 32n) | BigInt.asUintN(32, BigInt(x))),
     );
   const own = rights(process.pid);
-  let checked = {};
   // Windows drops input for an app with more rights, such as one that runs as
   // administrator, and still reports it as sent. While that app is in front,
   // this goes for every other window too.
   const mayUse = (...windows) => {
+    // The foreground and target can belong to the same app. Check it once
+    // here, but Windows can reuse its process ID before the next input.
+    let checked;
     for (const window of windows) {
       const id = Buffer.alloc(4);
       if (own == null || !window || !owner(window, id)) continue;
       const pid = id.readUInt32LE();
-      if (checked.pid !== pid) checked = { pid, level: rights(pid) };
-      if (checked.level > own) throw Error(blocked);
+      if (pid === checked) continue;
+      if (rights(pid) > own) throw Error(blocked);
+      checked = pid;
     }
   };
   const clip = lib.func("int ClipCursor(const void *)");
