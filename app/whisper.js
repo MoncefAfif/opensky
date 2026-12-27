@@ -30,20 +30,7 @@ const illegalInstruction = 0xc000001d;
 // with four, one busy program made “Scroll down” take 9 seconds, not 1.3.
 const threads = () => Math.min(4, Math.max(1, os.availableParallelism() - 1));
 
-function cpuTime() {
-  try {
-    const cpus = os.cpus();
-    let idle = 0;
-    let total = 0;
-    for (const { times } of cpus) {
-      idle += times.idle;
-      total += times.idle + times.user + times.sys + times.nice;
-    }
-    if (cpus.length) return { idle, total, count: cpus.length };
-  } catch {
-    // Keep the launch count when Windows can't report processor time.
-  }
-}
+let getSystemTimes;
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -207,38 +194,72 @@ class WhisperServer extends PackagedServer {
     if (this.platform !== "win32") return;
     try {
       this.prioritize(child.pid, os.constants.priority.PRIORITY_ABOVE_NORMAL);
+      const processors = os.availableParallelism();
       this.adaptive =
         this.arch === "x64" &&
         !this.translated &&
         this.programs[0] === "whisper-server.exe" &&
-        os.availableParallelism() >= 16;
+        processors >= 16 &&
+        // GetSystemTimes only covers the calling group on larger machines.
+        processors <= 64;
     } catch {
       // It’s only slower.
     }
   }
-  // Measure while someone speaks, not while Whisper is using the processor.
-  // After a preview, start again for the rest of the same command.
-  sampleLoad() {
-    if (this.adaptive) this.sample = cpuTime();
+  // Reading CPU counters can take over 100 ms on a busy PC. Keep both
+  // readings off the thread that receives audio and dispatches commands.
+  cpuTime() {
+    getSystemTimes ??= require("koffi")
+      .load("kernel32.dll")
+      .func(
+        "int GetSystemTimes(_Out_ uint64_t *idle, _Out_ uint64_t *kernel, _Out_ uint64_t *user)",
+      );
+    return new Promise((resolve) => {
+      const idle = [null];
+      const kernel = [null];
+      const user = [null];
+      getSystemTimes.async(idle, kernel, user, (error, ok) => {
+        if (error || !ok) return resolve();
+        // Kernel time includes idle time.
+        resolve({
+          idle: Number(idle[0]),
+          total: Number(kernel[0]) + Number(user[0]),
+        });
+      });
+    });
   }
-  useEightThreads() {
-    const before = this.sample;
-    this.sample = undefined;
-    const after = before && cpuTime();
-    if (after && before.count === after.count) {
+  // Sample during the first word. A preview and the final read can share
+  // the result without counting Whisper's own work as background load.
+  async sampleLoad() {
+    if (!this.adaptive) return;
+    const sample = { at: performance.now() };
+    this.sample = sample;
+    try {
+      const before = await this.cpuTime();
+      if (!before || this.sample !== sample) return;
+      await delay(150);
+      if (this.sample !== sample) return;
+      const after = await this.cpuTime();
+      if (!after) return;
       const elapsed = after.total - before.total;
       const idle = after.idle - before.idle;
-      const ms = elapsed / after.count;
-      // Ignore brief or stale samples. Separate thresholds keep small
-      // changes near the boundary from switching every clip.
-      if (ms >= 100 && ms <= 3000 && idle >= 0 && idle <= elapsed) {
-        const busy = (elapsed - idle) / elapsed;
-        this.eight = busy < (this.eight ? 0.3 : 0.2);
-        return this.eight;
-      }
+      if (elapsed > 0 && idle >= 0 && idle <= elapsed)
+        sample.busy = (elapsed - idle) / elapsed;
+    } catch {
+      // Keep the launch count if Windows can't report processor time.
     }
-    this.eight = false;
-    return false;
+  }
+  useEightThreads() {
+    // Never wait for a reading or let a late one change this command.
+    const sample = this.sample;
+    if (sample?.busy === undefined || performance.now() - sample.at > 3000) {
+      this.sample = undefined;
+      this.eight = false;
+    } else {
+      // Separate thresholds avoid switching on small changes near 20%.
+      this.eight = sample.busy < (this.eight ? 0.3 : 0.2);
+    }
+    return this.eight;
   }
   async warm(url, options) {
     // Transcribe silence once. This loads the graphics code on a Mac and finds
@@ -260,7 +281,6 @@ class WhisperServer extends PackagedServer {
     if (!res.ok) throw Error("Whisper returned " + res.status + ".");
     await res.arrayBuffer();
     this.inferenceMs = performance.now() - started;
-    this.sampleLoad();
   }
 }
 module.exports = {

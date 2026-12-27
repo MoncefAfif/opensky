@@ -386,7 +386,6 @@ async function transcribe(wav, request, signal, language, tr) {
     // with less padding can queue a much slower preview ahead of the command.
     const elapsed = performance.now() - started;
     server.inferenceMs = window ? (elapsed * fullWindow) / window : elapsed;
-    server.sampleLoad?.();
   }
   return text;
 }

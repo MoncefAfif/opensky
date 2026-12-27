@@ -126,9 +126,11 @@ test("one Windows server follows the load between clips, excluding its own work"
     user += busy * 5;
     idle += (100 - busy) * 5;
   };
-  t.mock.method(os, "cpus", () =>
-    Array(16).fill({ times: { idle, user, sys: 0, nice: 0, irq: 0 } }),
-  );
+  t.mock.method(performance, "now", () => idle + user);
+  t.mock.method(WhisperServer.prototype, "cpuTime", async () => ({
+    idle,
+    total: idle + user,
+  }));
   const { server, launched } = fixture();
   usePackagedWhisper(server);
   await server.start();
@@ -140,17 +142,27 @@ test("one Windows server follows the load between clips, excluding its own work"
   };
   const speak = () => transcribe(wav, send, new AbortController().signal, "en");
   advance(100); // Activity before the first word shouldn't count.
+  const samples = t.mock.method(server, "sampleLoad");
   const speech = new Speech(() => {}, assert.fail, undefined, 16000);
   speech.useLocalTranscription(assert.fail);
   for (let i = 0; i < 4; i++) speech.push(Buffer.alloc(640, 20));
-  for (const busy of [10, 25, 30, 25, 20, 10]) {
+  advance(10);
+  await samples.mock.calls[0].result;
+  await speak();
+  for (const busy of [25, 30, 25, 20, 10]) {
+    const pending = server.sampleLoad();
     advance(busy);
+    await pending;
     await speak();
   }
-  await speak(); // No elapsed CPU time.
   for (let i = 0; i < 10; i++) advance(0);
   await speak(); // Stale sample.
-  assert.deepEqual(counts, ["8", "8", null, null, null, "8", null, null]);
+  const pending = server.sampleLoad();
+  advance(0);
+  await speak(); // Never wait for unfinished counters.
+  await pending;
+  await speak(); // The late result must not change this command.
+  assert.deepEqual(counts, ["8", "8", null, null, null, "8", null, null, null]);
   assert.equal(launched.length, 1);
 });
 
@@ -158,9 +170,9 @@ test("smaller PCs, other builds and unavailable CPU counters keep the launch cou
   let processors = 16;
   t.mock.method(os, "availableParallelism", () => processors);
   let reads = 0;
-  t.mock.method(os, "cpus", () => {
+  t.mock.method(WhisperServer.prototype, "cpuTime", () => {
     reads++;
-    throw Error("No counters");
+    return undefined;
   });
   for (const options of [
     { platform: "darwin" },
@@ -173,18 +185,19 @@ test("smaller PCs, other builds and unavailable CPU counters keep the launch cou
       },
     },
     { processors: 8 },
+    { processors: 96 },
   ]) {
     processors = options.processors ?? 16;
     const { server } = fixture(options);
     await server.start();
-    server.sampleLoad();
+    await server.sampleLoad();
     assert.equal(server.useEightThreads(), false);
   }
   assert.equal(reads, 0);
   processors = 16;
   const { server } = fixture();
   await server.start();
-  server.sampleLoad();
+  await server.sampleLoad();
   assert.equal(server.useEightThreads(), false);
   assert(reads > 0);
 });
