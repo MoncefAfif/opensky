@@ -143,6 +143,8 @@ An AI gets one chance to correct a plan that Opensky can’t run, such as one wi
 
 An AI behind an API key or your own server can also correct a reply that was cut off, is empty or has a broken or unknown call. If a step worked and the AI then sends an empty reply twice, Opensky says that it can’t tell if the task is finished. It never calls that done. An action only runs once the reply says that it’s complete. Google ends it like an ordinary answer, and that counts too. OpenAI streams some models only to accounts it has verified. If it refuses for that reason, Opensky asks for the same answer in one piece. A call that Opensky has seen before and a reply that the AI’s safety filter blocked always end the request.
 
+With Chat Completions, each call in a request needs a fresh ID. A repeated ID ends the request even if the reply was cut off, named an unknown tool or had broken arguments. This also applies to a correction of a call that never ran.
+
 ### Rules
 
 | Rule | What must stay true |

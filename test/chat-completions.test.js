@@ -551,20 +551,23 @@ test("only the first of several calls runs, and the others wait for a new screen
 
 test("an unknown tool or a repeated call stops all calls that came with it", async () => {
   const good = toolCall("a", "desktop");
-  for (const [others, expected] of [
-    [[toolCall("b", "shell")], /Unsupported tool request/],
-    [[toolCall("a", "desktop")], /Duplicate tool request/],
-    [[toolCall("", "desktop")], /Unsupported tool request/],
-    [[null], /Unsupported tool request/],
+  for (const [other, expected, requests] of [
+    [toolCall("b", "shell"), /Unsupported tool request/, 2],
+    [toolCall("a", "desktop"), /Duplicate tool request/, 1],
+    [toolCall("", "desktop"), /Unsupported tool request/, 2],
+    [null, /Unsupported tool request/, 2],
   ]) {
     const errors = [];
-    await makeClient(
-      async () =>
-        Response.json({
-          choices: [{ message: { tool_calls: [good, ...others] } }],
-        }),
-      errors,
-    ).ask("Scroll down");
+    let sent = 0;
+    await makeClient(async () => {
+      // Keep duplicates within the batch, but give each reply fresh IDs.
+      sent++;
+      const tool_calls = [good, other].map((call) =>
+        call?.id ? { ...call, id: sent + call.id } : call,
+      );
+      return Response.json({ choices: [{ message: { tool_calls } }] });
+    }, errors).ask("Scroll down");
+    assert.equal(sent, requests);
     assert.equal(errors.length, 1);
     assert.match(errors[0], expected);
   }
@@ -823,11 +826,27 @@ for (const streamed of [false, true]) {
       ],
       [planned("first", clickAt(5)), /Duplicate tool request/],
       [planned("first", clickAt(1920)), /Duplicate tool request/],
+      [planned("first", clickAt(5), "other"), /Duplicate tool request/],
+      [planned("first", "{"), /Duplicate tool request/],
+      [cutOff(planned("first", clickAt(5))), /Duplicate tool request/],
     ]) {
-      const log = await answered([first(), bad], { streamed });
+      const log = await answered(
+        [first(), bad, planned("fresh", clickAt(500))],
+        { streamed },
+      );
       assert.deepEqual([log.sent.length, log.acts], [2, [100]]);
       assert.equal(log.errors.length, 1);
       assert.match(log.errors[0], expected);
+    }
+    // A correction must have its own ID, even if the first call never ran.
+    for (const bad of [
+      planned("first", "{"),
+      cutOff(first()),
+      planned("first", clickAt(5), "other"),
+    ]) {
+      const log = await answered([bad, first()], { streamed });
+      assert.deepEqual([log.sent.length, log.acts], [2, []]);
+      assert.deepEqual(log.errors, ["Duplicate tool request."]);
     }
     for (const wrong of Object.values(unusable)) {
       const log = await answered([first(), wrong("late"), first()], {

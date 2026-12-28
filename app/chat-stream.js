@@ -186,7 +186,7 @@ function appendTool(calls, part) {
 }
 
 // The message in a reply that arrived in one piece, if the model finished it.
-function wholeMessage(result, label = "the model") {
+function wholeMessage(result, label = "the model", onDiscard) {
   if (result == null) return;
   checkFailure(label, result.error ?? result.choices?.[0]?.error);
   if (!object(result) || result.error != null || result.type === "error")
@@ -220,11 +220,20 @@ function wholeMessage(result, label = "the model") {
     (message?.tool_calls != null && !Array.isArray(message.tool_calls))
   )
     invalid();
-  if (cut) throw cutOffReply();
+  if (cut) {
+    onDiscard?.(message?.tool_calls ?? []);
+    throw cutOffReply();
+  }
   return message;
 }
 
-async function readMessage(response, signal, onText, label = "the model") {
+async function readMessage(
+  response,
+  signal,
+  onText,
+  label = "the model",
+  onDiscard,
+) {
   const type = response.headers?.get?.("content-type") ?? "";
   if (!/^\s*text\/event-stream\s*(?:;|$)/i.test(type)) {
     signal?.throwIfAborted();
@@ -236,7 +245,7 @@ async function readMessage(response, signal, onText, label = "the model") {
       throw Error("Invalid response from " + label + ".");
     }
     signal?.throwIfAborted();
-    return wholeMessage(result, label);
+    return wholeMessage(result, label, onDiscard);
   }
 
   const message = { role: "assistant", content: null };
@@ -295,7 +304,10 @@ async function readMessage(response, signal, onText, label = "the model") {
     // Even valid JSON may be followed by another tool, an error, or more
     // arguments. Only an explicit, matching finish reason commits the choice.
     if (choice.finish_reason == null) continue;
-    if (cutOff(choice.finish_reason)) throw cutOffReply();
+    if (cutOff(choice.finish_reason)) {
+      onDiscard?.(calls);
+      throw cutOffReply();
+    }
     const done = finished(choice.finish_reason, !!calls.length);
     if (calls.length) {
       if (!done) throw Error("Unsupported tool request.");
@@ -306,8 +318,10 @@ async function readMessage(response, signal, onText, label = "the model") {
             !call.function.name.trim() ||
             !readArguments(call),
         )
-      )
+      ) {
+        onDiscard?.(calls);
         throw wrongCall();
+      }
       message.tool_calls = calls;
     } else if (!done) invalid();
     return message;

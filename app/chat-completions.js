@@ -82,10 +82,20 @@ const leavesTraces = ({ action }) => /click|^type$/.test(action);
 const interrupted =
   "The user interrupted this before it was finished. Some of it may be done. Continue it only if the next request is about it.";
 
-// The calls in a reply. Nothing ran yet, so a wrong one can be corrected. An ID
-// that comes back could run something twice, so that ends the request.
+// Even a broken call can carry an ID we've seen. Check it before asking for
+// a correction, and require the correction to have a fresh ID of its own.
+function rememberCalls(calls, seen) {
+  for (const call of calls) {
+    const id = call?.id;
+    if (typeof id !== "string" || !id) continue;
+    if (seen.has(id)) throw Error("Duplicate tool request.");
+    seen.add(id);
+  }
+}
+
 function callsIn(message, seen, label) {
   const calls = message.tool_calls ?? [];
+  rememberCalls(calls, seen);
   if (
     calls.some(
       (call) =>
@@ -95,10 +105,6 @@ function callsIn(message, seen, label) {
     )
   )
     throw wrongCall();
-  for (const { id } of calls) {
-    if (seen.has(id)) throw Error("Duplicate tool request.");
-    seen.add(id);
-  }
   if (calls.length && !readArguments(calls[0]))
     throw wrongCall("Invalid tool arguments from " + label + ".");
   return calls;
@@ -243,6 +249,7 @@ class ChatCompletions {
               if (!turn.signal.aborted) this.status(partial);
             },
             label,
+            (discarded) => rememberCalls(discarded, seen),
           );
           if (turn.signal.aborted) return;
           if (!message) throw Error("No response from " + label + ".");
