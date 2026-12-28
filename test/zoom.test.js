@@ -230,8 +230,25 @@ test("the AI can correct a close-up that isn’t possible once", async () => {
   assert.equal(nested.log.zooms.length, 1);
   assert.deepEqual(nested.log.actions, [{ frame: updated, steps: [mapped] }]);
 
-  // One too many.
   const back = [{ action: "wait", effect: "none" }];
+  // A click followed by a wait is two steps. Discard both and ask once
+  // for a single step on the same close-up.
+  const pair = [click, ...back];
+  const single = await ask([zoom], pair, [click]);
+  assert.match(single.told[2], /Nothing ran.*one step/s);
+  assert.equal(single.log.zooms.length, 1);
+  assert.deepEqual(single.log.actions, [{ frame: updated, steps: [mapped] }]);
+  assert.deepEqual(single.log.errors, []);
+  const repeated = await ask([zoom], pair, pair, [click]);
+  assert.deepEqual(repeated.log.errors, ["Unsupported action"]);
+  assert.deepEqual(repeated.log.actions, []);
+
+  // A point outside the crop still ends the request without a correction.
+  const outside = await ask([zoom], [click, { ...click, x: 1000 }], [click]);
+  assert.equal(outside.told.length, 2);
+  assert.deepEqual(outside.log.actions, []);
+
+  // One too many.
   const fourth = await ask(
     ...[1, 2, 3].flatMap(() => [[zoom], back]),
     [zoom],

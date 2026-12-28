@@ -5,6 +5,7 @@ const {
   modelTool,
   modelSteps,
   InvalidCloseup,
+  InvalidStepCount,
 } = require("./commands");
 
 const zoomInstructions =
@@ -206,10 +207,13 @@ class View {
       this.region ? null : this.#run,
     );
     if (!this.region) return { steps: checked };
-    if (checked.length !== 1) throw Error("Unsupported action");
-    return {
-      steps: validate([translate(checked[0], this.region, this.#bounds)]),
-    };
+    // Check every point first. A step outside the crop must still stop the
+    // request, even when the number of steps could be corrected.
+    const steps = checked.map((step) =>
+      translate(step, this.region, this.#bounds),
+    );
+    if (steps.length !== 1) throw new InvalidStepCount("Unsupported action");
+    return { steps: validate(steps) };
   }
 
   forComparison(steps) {
