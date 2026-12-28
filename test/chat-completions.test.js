@@ -590,6 +590,9 @@ test("an AI that does the same thing over and over is stopped", async () => {
     [(round) => [click(57 + (round % 3))], 12],
     // Something else came in between.
     [(round) => [round === 2 ? type : click(57)], 6],
+    [(round) => [round === 2 ? down : click(57)], 6],
+    [loop([[click(57)], [press("escape")]]), 10],
+    [loop([[type, press("tab")], [press("up")]]), 10],
     // Typing the same again and again is never what somebody wants.
     [loop([[type]]), 5],
     // The same two in turns: ten rounds, then the first one a sixth time.

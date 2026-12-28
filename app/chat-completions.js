@@ -300,7 +300,8 @@ class ChatCompletions {
         box = next.box;
         const steps = view.forComparison(next.steps ?? []);
         const same = (before) => repeats(before, steps);
-        const known = past.filter(same).length;
+        // A scroll can break a run of clicks without itself being limited.
+        const known = steps.some(leavesTraces) ? past.filter(same).length : 0;
         const inARow =
           (movesOn(steps) ||
             (steps.length === 1 && steps[0].action === "click")) &&
@@ -310,9 +311,10 @@ class ChatCompletions {
           ? "Read only. No input sent."
           : await view.act(next.steps);
         if (turn.signal.aborted) return;
-        if (!box && !view.unsent) acted = true;
-        // Scrolling on is no sign of trouble. One more item in the cart is.
-        if (!view.unsent && steps.some(leavesTraces)) past.push(steps);
+        if (!box && !view.unsent) {
+          acted = true;
+          past.push(steps);
+        }
         messages.at(-1).content.splice(1);
         messages.push(
           message,
