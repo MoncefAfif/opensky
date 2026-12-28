@@ -1279,6 +1279,58 @@ test("Small checks doubtful literal words against the same clip with full paddin
   await hear(words(0.9, 0.1), "cancel");
 });
 
+test("Small checks doubtful words to type when Automatic switches to English", async (t) => {
+  const { server } = fixture({ platform: "darwin", arch: "arm64" });
+  t.after(() => {
+    server.close();
+    usePackagedWhisper(null);
+  });
+  usePackagedWhisper(server);
+  const audio = wave(Buffer.alloc(640 * 65, 1), 16000);
+  for (const [preview, full, expected] of [
+    [false, "Type glue", ""],
+    [false, "Type blue", "Type blue"],
+    [true, undefined, ""],
+  ]) {
+    // The previous request was in Hebrew. The language is clear this time,
+    // but the word after “Type” isn't.
+    server.spoken = "he";
+    const clip = { preview };
+    const readings = [];
+    const request = async (_, { body }) => {
+      const language = body.get("language");
+      const size = body.get("audio_ctx");
+      readings.push([language, size]);
+      if (language === "he")
+        return ok({ text: "טייפ בלו", language_probabilities: { en: 0.98 } });
+      if (!size) return ok({ text: full });
+      const words = [
+        { word: "Type", probability: 0.95 },
+        { word: " blue", probability: 0.22 },
+      ];
+      return ok({ text: "Type blue", segments: [{ words }] });
+    };
+    const { signal } = new AbortController();
+    const text = await transcribe(
+      audio,
+      request,
+      signal,
+      "auto",
+      undefined,
+      clip,
+    );
+    assert.equal(text, expected);
+    assert.equal(!!clip.uncertain, !expected);
+    assert.equal(!!clip.rememberLanguage, !!expected);
+    const switched = [
+      ["he", "512"],
+      ["en", "512"],
+    ];
+    const checked = [...switched, ["en", null]];
+    assert.deepEqual(readings, preview ? switched : checked);
+  }
+});
+
 test("doubtful words split across segments cannot become a different instruction on a failed check", async (t) => {
   const { Speech } = require("../app/speech");
   const { server } = fixture({ platform: "darwin", arch: "arm64" });

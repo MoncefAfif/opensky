@@ -730,7 +730,8 @@ async function transcribe(wav, request, signal, language, tr, clip) {
     // English can lead with a minority of the language probability.
     // Small has mistaken other languages for "type" plus arbitrary words.
     let uncertain = automatic && first.odds?.en < 0.5;
-    if (!uncertain && first.check) {
+    // On a language switch, only the English reading scored these words.
+    if (!uncertain && heard.check) {
       // A preview has no time for the check, and never shows words in doubt.
       // If the check itself fails, the clip stays in doubt: another attempt
       // could hear a different instruction.
