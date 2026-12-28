@@ -386,6 +386,51 @@ test("the AI can go on after scrolls that can't be measured, but not forever", a
   assert.match(said, /Remaining actions were skipped/);
   await assert.rejects(held.before(next, noop), /Waiting/);
 });
+test("an answer can use a large scroll first seen in the next shared picture", async (t) => {
+  let time = 0;
+  t.mock.method(performance, "now", () => time);
+  const start = async () => {
+    const guard = desk(async () => "start", {
+      clicks: () => 0,
+      strokes: () => 0,
+      scrollChanged: (_, frame) => (frame === "new page" ? null : false),
+      delay: async (ms) => void (time += ms),
+    });
+    await guard.observe("start");
+    await guard.before(down, noop);
+    await guard.after(down, null, { hand: { scroll: { x: 500, y: 500 } } });
+    assert.equal(guard.doubtful, true);
+    return guard;
+  };
+  const show = async (guard, frame) => {
+    guard.saw(frame);
+    await guard.observe(frame);
+  };
+  const guard = await start();
+  await show(guard, "clock");
+  assert.equal(guard.doubtful, true);
+  await show(guard, "new page");
+  assert.deepEqual([guard.unverified, guard.doubtful], [true, false]);
+  await show(guard, "new page");
+  assert.equal(guard.unclear, 1);
+  await assert.rejects(guard.before(down, noop), /no visible effect/);
+
+  const taken = await start();
+  taken.clicks = () => 1;
+  await show(taken, "new page");
+  assert.equal(taken.doubtful, true);
+
+  const limit = await start();
+  limit.unclear = 5;
+  await show(limit, "new page");
+  assert.equal(limit.doubtful, true);
+
+  // A picture read locally after the answer can't explain that answer.
+  const local = await start();
+  local.read = async () => "new page";
+  await local.late();
+  assert.deepEqual([local.unverified, local.doubtful], [true, true]);
+});
 test("a late scroll is verified with reads only", async () => {
   let reads = 0;
   const guard = desk(async () => (++reads === 1 ? "clock" : "moved"), {

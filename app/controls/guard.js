@@ -665,8 +665,18 @@ class Guard {
   }
   // An app can react after the time it was given. Its result still counts then.
   // It takes more than a picture if the app itself said that it didn't work.
-  notice(frame, asked = !this.asWas) {
-    const seen = asked && !this.lost && this.awaited?.(frame);
+  notice(frame, late = false) {
+    if (this.lost || (this.asWas && !late)) return;
+    const seen = this.awaited?.(frame, !late);
+    // The answer can use a page that changed after the first scroll check.
+    // Keep the scroll unverified and the block on repeating it.
+    if (seen === "unmeasured") {
+      if (!this.unmeasured && this.unclear < mostUnclear) {
+        this.unmeasured = true;
+        this.unclear++;
+      }
+      return;
+    }
     if (!seen || (seen === "elsewhere" && this.unverified)) return;
     this.awaited = this.reason = this.asWas = null;
     this.unverified = this.unverifiedClick = this.unseen = false;
@@ -1756,13 +1766,16 @@ class Guard {
     const now = this.hands();
     this.awaited =
       (this.unseen || this.unverifiedClick) && !disturbed && !this.strayed
-        ? (later) => {
+        ? (later, observed = false) => {
             if (opening && hand?.atApp?.() === false) return null;
             // Their own click or key since then can be the reason, even
             // for text in the same field or a page that moved.
             const { clicks, strokes } = this.hands();
             if (clicks !== now.clicks || strokes !== now.strokes) return null;
-            if (scrolling || field) return unchanged(later) ? null : "certain";
+            if (scrolling || field) {
+              if (!unchanged(later)) return "certain";
+              return observed && scrolled === null ? "unmeasured" : null;
+            }
             if (local && !unchanged(later)) return "here";
             if (this.patchMatches(earlier, later, { action: "wait" }))
               return null;
