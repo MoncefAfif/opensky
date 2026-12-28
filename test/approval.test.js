@@ -408,6 +408,22 @@ test("Return runs commands in every JetBrains editor on Windows", () => {
 test("Return runs commands in other terminals and in editors that have one", () => {
   for (const [platform, ids] of [
     [
+      "linux",
+      [
+        "xterm",
+        "UXTerm",
+        "konsole",
+        "org.kde.konsole",
+        "URxvt",
+        "rxvt",
+        "foot",
+        "tilix",
+        "com.gexperts.Tilix",
+        "sakura",
+        "terminator",
+      ],
+    ],
+    [
       "win32",
       [
         "powershell_ise.exe",
@@ -449,6 +465,8 @@ test("Return runs commands in other terminals and in editors that have one", () 
       for (const step of [
         press("enter", "none"),
         press("primary+v", "none"),
+        press("ctrl+v", "none"),
+        press("ctrl+shift+v", "none"),
         { action: "type", text: "ls\n", effect: "none" },
       ]) {
         const kind = cost(step, { app: { id, name: id }, platform });
@@ -457,6 +475,9 @@ test("Return runs commands in other terminals and in editors that have one", () 
       }
   // Words that only look alike.
   for (const id of [
+    "footnote",
+    "barefoot",
+    "xterm-settings",
     "LM Studio.exe",
     "Shockwave.exe",
     "Microwave.exe",

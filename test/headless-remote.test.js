@@ -23,7 +23,7 @@ function processes(t, changes = {}) {
     60: ["xfce (my) terminal", 1, 60, 0, ["/dev/null", "/dev/ptmx"]],
     61: ["st", 1, 61, 0, ["/dev/pts/ptmx"]],
     62: ["code", 1, 62, 0, []],
-    63: ["xterm", 1, 63, 0, null],
+    63: ["unreadable", 1, 63, 0, null],
     70: ["sshd-session", 1, 70, 0, []],
     80: ["bash", 70, 80, 34816, []],
     90: ["node", 80, 80, 34816, []],
@@ -135,6 +135,19 @@ test(
     assert.equal(await safeToType("7", owner(50), here), false);
   },
 );
+
+test("a terminal name alone rules out typing over SSH", async (t) => {
+  // No links in the simulated /proc. Only the process name distinguishes them.
+  const session = processes(t, {
+    50: ["footnote", 1, 50, 0, []],
+    60: ["xterm", 1, 60, 0, []],
+    61: ["konsole", 1, 61, 0, []],
+  });
+  const owner = (pid) => ({ owner: async () => pid });
+  assert.equal(await safeToType("7", owner(50), session), true);
+  assert.equal(await safeToType("7", owner(60), session), false);
+  assert.equal(await safeToType("7", owner(61), session), false);
+});
 
 test("X11 and Hyprland say which process a window belongs to", async () => {
   const calls = [];

@@ -309,11 +309,12 @@ function named(written) {
   return null;
 }
 
-// Matched against a Mac bundle ID or a Windows program name. An editor with a
-// terminal counts too, because nothing says which of its parts has the keys.
+// Match app IDs and program names, including Linux process names for the CLI.
+// An editor with a terminal counts too. Either part could have the keyboard.
 const terminals = new RegExp(
   [
     /terminal|iterm|warp|ghostty|kitty|alacritty|wezterm|hyper|tabby|rio\b/,
+    /(?:^|\.)(?:u?xterm|konsole|u?rxvt|foot|tilix|sakura|terminator)$/,
     /termius|securecrt|waveterm|^wave\.exe$|cmuxterm|conemu|mobaxterm|xshell/,
     /^(?:cmd|powershell|powershell_ise|pwsh|conhost|wsl|bash|putty|mintty|openconsole|ttermpro)(?:\.exe)?$/,
     /vscode|^code(?: - insiders)?(?:\.exe)?$|cursor|todesktop|windsurf|vscodium/,
