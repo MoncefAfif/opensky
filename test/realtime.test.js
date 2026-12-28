@@ -241,6 +241,48 @@ test("response.done completes normally for valid text-only responses", async () 
   assert.deepEqual(acted, []);
 });
 
+test("Realtime keeps the completed answer when some or all text fragments are missing", async () => {
+  const answer = "The meeting is tomorrow.";
+  for (const delta of ["", "The meeting", answer]) {
+    const { client, ws, done, errors, acted } = setup();
+    ws.open();
+    await client.ask("When is the meeting?");
+    const response = { id: "r1", metadata: { turn: "1" } };
+    await client.receive({ type: "response.created", response });
+    if (delta)
+      await client.receive({
+        type: "response.output_text.delta",
+        response_id: response.id,
+        delta,
+      });
+    const message = {
+      type: "message",
+      role: "assistant",
+      status: "completed",
+      content: [
+        { type: "output_text", text: "The meeting" },
+        { type: "output_text", text: " is tomorrow." },
+      ],
+    };
+    await client.receive({
+      type: "response.done",
+      response: {
+        ...response,
+        status: "completed",
+        output: [
+          { ...message, role: "user" },
+          { ...message, status: "incomplete" },
+          { ...message, type: "reasoning" },
+          message,
+        ],
+      },
+    });
+    assert.deepEqual(done, [answer]);
+    assert.deepEqual([errors, acted], [[], []]);
+    client.close();
+  }
+});
+
 test("function_call arguments without any steps get a clean answer", async () => {
   const { client, ws, errors, acted } = setup();
   ws.open();

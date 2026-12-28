@@ -120,6 +120,8 @@ flowchart TD
 
 **A live conversation is different.** With Gemini Live or OpenAI Realtime, the AI hears you directly. Gemini Live also gets your screen about once a second while it listens. Google is asked to look at those pictures closely, because small buttons and text would be too blurry otherwise. After each step it gets the new picture in full detail. If Google sends back nothing at all, Opensky looks again and asks up to twice more. It never says “Done” because of a missing answer. The answers are shown as text. Opensky has no voice of its own, and the AI is told so. The checks, the questions and Stop are the same. If Google supplies matching written text, the finished reply can restore missing spaces between transcription fragments. This never changes a command.
 
+Realtime shows the full answer from the completed reply, even if some words were missing while it arrived. If the final reply has no text, Opensky keeps the words already shown.
+
 ### The 14 actions
 
 An AI has one tool, called `desktop`, and these are the only things it can do with it.
