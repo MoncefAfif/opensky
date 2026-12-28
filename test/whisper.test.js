@@ -676,6 +676,9 @@ test("a speech program that's stuck is replaced for the next request", async (t)
   t.after(() => usePackagedWhisper(null));
   const { signal } = new AbortController();
   const failures = {
+    "a lost connection while the program is still running": async () => {
+      throw new TypeError("fetch failed");
+    },
     "an error for every clip": async () => ({ ok: false, status: 500 }),
     "an answer without words": async () => ok({ error: "failed" }),
     "an answer nobody can read": async () => ({
@@ -727,6 +730,24 @@ test("a speech program that's stuck is replaced for the next request", async (t)
     );
     assert.equal(launched[1].killed, undefined, name);
   }
+});
+
+test("Stop takes precedence over a broken speech connection", async (t) => {
+  const { server, launched } = fixture();
+  t.after(() => {
+    server.close();
+    usePackagedWhisper(null);
+  });
+  usePackagedWhisper(server);
+  const stop = new AbortController();
+  const request = async () => {
+    stop.abort();
+    throw new TypeError("fetch failed");
+  };
+  await assert.rejects(transcribe(wav, request, stop.signal, "en"), {
+    name: "AbortError",
+  });
+  assert.equal(launched[0].killed, undefined);
 });
 
 test("a server that people run themselves is never stopped", async () => {
