@@ -2861,6 +2861,10 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     if (windowOnly.active && a === "click" && !before.pressed)
       throw Error(unsupported);
     if (background && !before.pressed) throw Error(needsFocus);
+    // Rounding a point at the edge of a control can put the pointer on
+    // its neighbor. Keep the click inside the control checked above.
+    if (p && before.target && !contains(before.target.control, p))
+      throw Error("Paused · The target changed. Ask again.");
     let arrived = false,
       still;
     // What the person does from here on isn't part of this step. `own` is what

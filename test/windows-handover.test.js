@@ -1477,6 +1477,40 @@ test("at 150% the pointer, label and click use one physical pixel, including the
   }
 });
 
+test("rounding a click on Maximize must not hit Close at 150% scale", async (t) => {
+  for (const [x, name, pixel] of [
+    [972, "Maximize", 2488],
+    [(2490 * 1000) / 2560, "Maximize", 2490],
+    [973, "Maximize", null], // 2490.88 rounds to the first pixel of Close.
+    [(2491 * 1000) / 2560, "Close", 2491],
+    [974, "Close", 2493],
+  ]) {
+    const desk = scaled(t);
+    desk.snapshot = () => ({
+      window: "editor",
+      controls: ["Maximize", "Close"].map((name, i) => ({
+        id: name,
+        name,
+        role: "button",
+        x: 2422 + i * 69,
+        y: 0,
+        width: 69,
+        height: 45,
+      })),
+    });
+    desk.matches = () => true;
+    if (pixel === null)
+      desk.driver.move = () => assert.fail("moved the pointer to Close");
+    await desk.api.look();
+    const action = desk.api.act([{ action: "click", x, y: 15 }]);
+    if (pixel === null) await assert.rejects(action, /target changed/);
+    else await action;
+    assert.equal(desk.proposal.item.name, name);
+    assert.deepEqual(desk.sent, pixel === null ? [] : [{ x: pixel, y: 22 }]);
+    assert.deepEqual(desk.at, { x: 1, y: 1 });
+  }
+});
+
 test("a model click without coordinates reviews the original physical cursor before any input", async (t) => {
   for (const action of ["click", "double_click", "right_click"]) {
     const desk = scaled(t);
