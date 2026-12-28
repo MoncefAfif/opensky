@@ -129,6 +129,29 @@ function google(key, model, preferences, tool = baseTool) {
   };
 }
 
+// Fragments can be missing. A completed message can carry the whole
+// transcript, or just the words for a text reply.
+function routerReply(output) {
+  let transcript = "",
+    text = "";
+  for (const item of output) {
+    if (
+      item.type !== "message" ||
+      item.role !== "assistant" ||
+      (item.status != null && item.status !== "completed") ||
+      !Array.isArray(item.content)
+    )
+      continue;
+    for (const part of item.content) {
+      if (part?.type === "output_audio" && typeof part.transcript === "string")
+        transcript += part.transcript;
+      if (part?.type === "output_text" && typeof part.text === "string")
+        text += part.text;
+    }
+  }
+  return transcript.trim() || text.trim();
+}
+
 function router(key, model, preferences, tool = baseTool) {
   const item = (item) => ({ type: "conversation.item.create", item });
   const message = (part) =>
@@ -194,7 +217,8 @@ function router(key, model, preferences, tool = baseTool) {
           const calls = e.response.output?.filter(
             (i) => i.type === "function_call",
           );
-          if (!calls?.length) return { done: true };
+          if (!calls?.length)
+            return { done: true, final: routerReply(e.response.output ?? []) };
           return {
             calls: calls.map((c) => ({
               id: c.call_id,

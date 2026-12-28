@@ -413,6 +413,43 @@ test("OpenRouter uses a bearer key, 24 kHz and one tool reply per completed call
   assert.deepEqual(answers, ["Done."]);
   assert.deepEqual(errors, []);
 });
+test("OpenRouter can finish an answer even when transcript fragments are lost", async (t) => {
+  const { bot, answers, actions, errors } = setup(t, "routerlive");
+  const ws = await start(bot);
+  const audio = (transcript) => ({ type: "output_audio", transcript });
+  const text = (text) => ({ type: "output_text", text });
+  const answer = "The train leaves at six.";
+  for (const [partial, content] of [
+    ["", [audio(answer)]],
+    ["The train", [audio(answer)]],
+    [answer, [audio(answer)]],
+    ["The train", [audio(answer), text(answer)]],
+    ["", [text("The train "), text("leaves at six.")]],
+    [answer, [audio(null), text(" ")]],
+  ]) {
+    await bot.ask("When does the train leave?");
+    if (partial)
+      ws.message({
+        type: "response.output_audio_transcript.delta",
+        delta: partial,
+      });
+    const message = { type: "message", role: "assistant", status: "completed" };
+    ws.message({
+      type: "response.done",
+      response: {
+        status: "completed",
+        output: [
+          { ...message, role: "user", content: [text("question")] },
+          { ...message, status: "incomplete", content: [audio("draft")] },
+          { ...message, content },
+        ],
+      },
+    });
+    assert.deepEqual(answers.splice(0), [answer]);
+  }
+  assert.deepEqual([actions, errors], [[], []]);
+});
+
 test("a plan that can't run is answered, stops its whole group and leaves Gemini Live open", async (t) => {
   for (const provider of ["gemini", "routerlive"])
     for (const [step, why] of [
