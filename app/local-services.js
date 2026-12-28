@@ -669,8 +669,9 @@ async function transcribe(wav, request, signal, language, tr, clip) {
   if (automatic) {
     spoken = likeliest(first.odds);
     if (spoken !== guess) {
-      // A spoken refusal doesn't wait for a second reading.
-      if (clip?.useFirstReading?.(first.text)) spoken = guess;
+      // A second language mustn't turn Stop or a refusal into another request.
+      if (clip?.useFirstReading?.(first.text) || spokenStop(first.text))
+        spoken = guess;
       else {
         // The short English window costs words on a clear switch, including
         // Korean Stop. Restore normal padding only for that second reading.

@@ -892,6 +892,41 @@ test("Automatic starts with the likely language and listens again only if it was
   assert.equal(chosen.passes[0].report, false);
 });
 
+test("Automatic keeps a standalone Stop even when another language is more likely", async (t) => {
+  const { server } = fixture();
+  usePackagedWhisper(server);
+  t.after(() => {
+    usePackagedWhisper(null);
+    server.close();
+  });
+  const hear = async (guess, other, words, alternative) => {
+    server.spoken = guess;
+    const { passes, request } = spoken(
+      { [guess]: 0.02, [other]: 0.95 },
+      { [guess]: words, [other]: alternative },
+    );
+    const text = await transcribe(
+      wav,
+      request,
+      new AbortController().signal,
+      "auto",
+    );
+    return [text, passes.map((p) => p.language)];
+  };
+  assert.deepEqual(await hear("en", "he", "Stop.", "גלול למטה"), [
+    "Stop",
+    ["en"],
+  ]);
+  assert.deepEqual(await hear("he", "en", "עצור", "Scroll down"), [
+    "עצור",
+    ["he"],
+  ]);
+  assert.deepEqual(await hear("en", "he", "Stop the video", "עצור את הסרטון"), [
+    "עצור את הסרטון",
+    ["en", "he"],
+  ]);
+});
+
 test("Automatic takes a short request for the computer’s own language before a rare one", async (t) => {
   t.after(() => {
     usePackagedWhisper(null);
