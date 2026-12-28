@@ -1305,10 +1305,20 @@ test("a control that its page put there anew is clicked once", async () => {
       if (op === "snapshot") {
         if (shown !== old) then.look?.(desk);
         const window = shown === old ? "browser" : then.window || "browser";
-        return { window, controls: [shown] };
+        const controls = [shown];
+        const rows = (shown === old ? then.rowsBefore : then.rowsAfter) ?? 0;
+        for (let row = 1; row <= rows; row++) {
+          if (row === 2) continue;
+          controls.push({
+            ...shown,
+            id: "row" + row,
+            y: shown.y + (row - 2) * 100,
+          });
+        }
+        return { window, controls, truncated: then.truncated === shown.id };
       }
       desk.sent.push(control.id);
-      if (control.id === "new") return then.again ?? true;
+      if (then.unchanged || control.id === "new") return then.again ?? true;
       shown = { ...old, id: "new", ...then.change };
       return op === "press" && "changed";
     };
@@ -1334,6 +1344,10 @@ test("a control that its page put there anew is clicked once", async () => {
     const desk = await start({ link });
     assert.equal(!!(await go(desk)).pressed, !link);
     assert.deepEqual(desk.sent, ["old", "new"]);
+    // Repeated names are fine while the original control still answers.
+    const same = await start({ link, rowsBefore: 3, unchanged: true });
+    await go(same);
+    assert.deepEqual(same.sent, ["old"]);
     // Anything else about it, and the AI looks at the screen again.
     for (const then of [
       { change: { name: "Send" } },
@@ -1342,6 +1356,12 @@ test("a control that its page put there anew is clicked once", async () => {
       { change: { x: places.save.x + 2 } },
       { change: { pointer: true } },
       { window: "another" },
+      // A new row took the old one's place. The pixels at the click still match.
+      { rowsBefore: 3, rowsAfter: 4 },
+      { rowsBefore: 2 },
+      { rowsAfter: 2 },
+      { truncated: "old" },
+      { truncated: "new" },
       { look: (desk) => desk.draw("save", 60) },
     ]) {
       const other = await start({ link, ...then });

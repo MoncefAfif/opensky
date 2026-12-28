@@ -860,6 +860,7 @@ class Guard {
     const before = { frame, target: item?.target };
     // Someone chose or allowed exactly this one, so no other one will do.
     before.exact = !!(goal || allowed || background || observation?.exact);
+    before.unique = item?.unique;
     before.place = {
       check,
       box: item && { x: item.left, y: item.top, w: item.w, h: item.h },
@@ -1052,14 +1053,16 @@ class Guard {
   // A page can put the same button there anew, such as after a reload or when a
   // list is brought up to date. The old one is gone then, and nothing was sent.
   // It has to be in the same window and place with the same name and state. The
-  // caller checks that it looks the same too.
+  // caller checks that it looks the same too. Its name must identify just
+  // one control of that kind both before and after the redraw.
   async sameControl(before, step) {
-    if (before.exact) return null;
+    if (before.exact || !before.unique) return null;
     const again = hit(await this.map(), step.x, step.y);
     this.signal.throwIfAborted();
     const { window, control } = again?.target ?? {};
     const { target } = before;
     if (
+      !again?.unique ||
       window !== target.window ||
       !isDeepStrictEqual({ ...control, id: 0 }, { ...target.control, id: 0 })
     )

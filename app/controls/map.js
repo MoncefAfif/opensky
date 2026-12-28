@@ -61,6 +61,9 @@ function controlMap(snapshot, bounds, named = false) {
     return items;
   // Keep the other controls for the overlap check, even on a name search.
   const controls = named ? snapshot.controls : snapshot.controls.slice(0, 128);
+  const complete =
+    !snapshot.truncated && controls.length === snapshot.controls.length;
+  const seen = new Map();
   for (const control of controls) {
     if (
       !roles.has(control?.role) ||
@@ -85,9 +88,15 @@ function controlMap(snapshot, bounds, named = false) {
       top = ((y - bounds.y) * 1000) / bounds.height;
     const w = (width * 1000) / bounds.width,
       h = (height * 1000) / bounds.height;
-    items.push({
+    // Two rows can have identical buttons. If a redraw replaces their IDs,
+    // the position alone can't tell which row is there now.
+    const key = control.role + ":" + name.toLowerCase();
+    const other = seen.get(key);
+    if (other) other.unique = false;
+    const item = {
       name,
       role: control.role,
+      unique: complete && !other,
       left,
       top,
       w,
@@ -95,7 +104,9 @@ function controlMap(snapshot, bounds, named = false) {
       x: Math.round(left + w / 2),
       y: Math.round(top + h / 2),
       target: { window: snapshot.window, control },
-    });
+    };
+    seen.set(key, item);
+    items.push(item);
   }
   return items;
 }
