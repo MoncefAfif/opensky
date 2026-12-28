@@ -715,18 +715,27 @@ test("late pictures of a slow Windows app don’t read as a click that did nothi
     clicked = time;
     time += 60;
     const said = await guard.after(step, more, { settle: true, arrived: true });
-    return { said, took: time - clicked, seen: guard.takeFrame()?.frame };
+    return {
+      said,
+      took: time - clicked,
+      seen: guard.takeFrame()?.frame,
+      guard,
+    };
   };
   // The AI looks next. A page can take most of a second to answer.
   for (const reacts of [0, 100, 300, 450, 600, 750]) {
-    const { said, seen, took } = await after(reacts, 120);
+    const { said, seen, took, guard } = await after(reacts, 120);
     assert.equal(seen, "changed", `${reacts}: ${said}`);
+    assert.equal(guard.unverifiedClick, false);
     // What shows soon is over soon.
     assert(took <= reacts + 700, `${reacts}: took ${took}`);
   }
   assert((await after(0, 120)).took <= 450);
   const never = await after(Infinity, 120);
   assert.equal(never.seen, "start");
+  // The button lit up and went dark. Nothing else happened.
+  assert.equal(never.guard.unverifiedClick, true);
+  await assert.rejects(never.guard.before(step, noop), /no visible effect/);
   assert(never.took <= 1400, String(never.took));
   // A button can also stay lit before a window opens.
   for (const reacts of [100, 300, 450])

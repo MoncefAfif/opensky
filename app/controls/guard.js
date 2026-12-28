@@ -1578,9 +1578,9 @@ class Guard {
           from = at;
         [frame, at] = await Promise.all([next(), this.focused()]);
         signal.throwIfAborted();
-        // A pane can bounce back at the end of a document. A field can
-        // reject a value after briefly displaying it. Check the final view.
-        if (scrolling || field) {
+        // A pane can bounce back, a field can reject a value and a button
+        // can briefly light up under the pointer. Check the final view.
+        if (scrolling || field || (local && looking)) {
           if (frame !== last) same = unchanged(frame);
         } else same &&= unchanged(frame);
         // A button that lit up under the pointer and went dark again isn't it.
