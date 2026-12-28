@@ -750,6 +750,62 @@ test("Stop takes precedence over a broken speech connection", async (t) => {
   assert.equal(launched[0].killed, undefined);
 });
 
+test("a failure of bundled Whisper never sends an early clip twice", async (t) => {
+  const { Speech } = require("../app/speech");
+  t.after(() => usePackagedWhisper(null));
+  async function check(pause, failure, crowded) {
+    const { server, launched } = fixture({ free: () => (crowded ? 0.1 : 0.5) });
+    t.after(() => server.close());
+    usePackagedWhisper(server);
+    await server.start();
+    server.inferenceMs = 200;
+    let calls = 0;
+    const request = async () => {
+      if (++calls > 1) return ok({ text: "Scroll down." });
+      if (failure === "timeout") throw new DOMException("late", "TimeoutError");
+      if (failure === "body")
+        return {
+          ok: true,
+          json: async () => {
+            throw TypeError("terminated");
+          },
+        };
+      throw new TypeError("fetch failed");
+    };
+    const done = Promise.withResolvers();
+    const { signal } = new AbortController();
+    const speech = new Speech(
+      () => {},
+      (audio, clip) => done.resolve(speech.transcript(audio, signal, clip)),
+      undefined,
+      16000,
+    );
+    speech.useLocalTranscription(
+      (audio, signal, clip) =>
+        transcribe(audio, request, signal, "en", undefined, clip),
+      undefined,
+      () => true,
+    );
+    for (let i = 0; i < 20; i++) speech.push(Buffer.alloc(640, 8));
+    for (let i = 0; i < pause; i++) speech.push(Buffer.alloc(640));
+    await assert.rejects(
+      done.promise,
+      crowded ? /memory is full/ : /Voice stopped unexpectedly/,
+      JSON.stringify({ crowded, failure, pause }),
+    );
+    assert.equal(calls, 1);
+    assert.equal(launched.length, 1);
+    assert.equal(!!launched[0].killed, !crowded);
+  }
+  // The early reading can fail before or after the full pause hands
+  // the clip to the request.
+  for (const pause of [13, 60]) {
+    await check(pause, "body", false);
+    for (const failure of ["disconnect", "timeout"])
+      for (const crowded of [false, true]) await check(pause, failure, crowded);
+  }
+});
+
 test("a server that people run themselves is never stopped", async () => {
   for (const reply of [{ ok: false, status: 500 }, ok({ error: "failed" })])
     await assert.rejects(

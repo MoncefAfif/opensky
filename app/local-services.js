@@ -536,10 +536,12 @@ async function transcribe(wav, request, signal, language, tr, clip) {
       AbortSignal.timeout(limit),
       patience,
     ]);
-    // Our own server got sound that it can read, so it is what's broken.
+    // Don't retry the same clip on a fresh server or while memory is full.
+    const noRetry = (text) => Object.assign(Error(text), { retryable: false });
     const failed = (text) => {
-      server?.restart(url);
-      return Error(server ? "Voice stopped unexpectedly. Try again." : text);
+      if (!server) return Error(text);
+      server.restart(url);
+      return noRetry("Voice stopped unexpectedly. Try again.");
     };
     const timeout = (error) => {
       // Its own limit says nothing about how fast this computer reads a clip.
@@ -553,7 +555,7 @@ async function transcribe(wav, request, signal, language, tr, clip) {
         if (!slow || inferenceMs >= limit) return failed();
         server.inferenceMs = limit;
         // Starting it again would take even longer.
-        if (crowded) return Error(memoryFull);
+        if (crowded) return noRetry(memoryFull);
       }
       return timeoutError(
         error,
@@ -571,7 +573,7 @@ async function transcribe(wav, request, signal, language, tr, clip) {
     }).catch((error) => {
       if (error?.message === "fetch failed") {
         if (requestSignal.aborted) throw timeout(requestSignal.reason);
-        if (server?.crowded) throw Error(memoryFull);
+        if (server?.crowded) throw noRetry(memoryFull);
         // The process can still be running after it stops taking requests.
         throw failed(
           "Local Whisper disconnected. Restart whisper-server and try again.",

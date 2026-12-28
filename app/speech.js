@@ -86,6 +86,10 @@ const slow = 600;
 const wordBlocks = 8;
 // After this many answers without words, it's a noise that goes on.
 const noiseAnswers = 3;
+// A clip that ran out of time or lost the bundled server must not be
+// sent again, even if the failure arrives after the end of speech.
+const finalFailure = (error) =>
+  error?.cause?.name === "TimeoutError" || error?.retryable === false;
 // What belongs to the clip being spoken now.
 const clipState = [
   ...["parts", "active", "loud", "quiet", "attempts", "partialBlocks", "sound"],
@@ -188,13 +192,8 @@ class Speech {
       }
       signal.throwIfAborted();
       const { error, last } = pending;
-      // A timed-out clip already used the full Whisper budget. Other failures
-      // get one more try, unless the words were in doubt: another attempt
-      // could hear a different instruction.
-      if (
-        error &&
-        (last || pending.uncertain || error.cause?.name === "TimeoutError")
-      )
+      // Another attempt could turn words in doubt into a different instruction.
+      if (error && (last || pending.uncertain || finalFailure(error)))
         throw error;
       if (text) pending.rememberLanguage?.();
       if (text || last || pending.uncertain) return text;
@@ -280,8 +279,11 @@ class Speech {
     const { text, error, last } = pending;
     if (text) {
       if (this.complete(text)) this.end();
-    } else if (last || error?.cause?.name === "TimeoutError") this.end();
-    else if (!pending.uncertain) this.hear(true);
+    } else if (last) this.end();
+    else if (!pending.uncertain) {
+      if (finalFailure(error)) this.end();
+      else this.hear(true);
+    }
   }
   end() {
     if (this.pending?.stale) this.discardTranscript();
