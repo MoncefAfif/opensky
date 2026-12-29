@@ -832,6 +832,71 @@ test("a program that's slow because memory is full isn't thrown away", async (t)
   await assert.rejects(say(late), stopped);
 });
 
+test("two disconnects under memory pressure replace only the stuck speech program", async (t) => {
+  const { server, launched } = fixture({ free: () => 0.1 });
+  usePackagedWhisper(server);
+  t.after(() => {
+    usePackagedWhisper(null);
+    server.close();
+  });
+  const say = (request, signal = new AbortController().signal) =>
+    transcribe(wav, request, signal, "en");
+  const full = /Your computer’s memory is full/;
+  const stopped = /Voice stopped unexpectedly/;
+  const requests = [];
+  const lost = async (url) => {
+    requests.push(url);
+    throw TypeError("fetch failed");
+  };
+  await assert.rejects(say(lost), full);
+  assert.equal(await say(healthy), "Scroll down");
+  await assert.rejects(say(lost), full);
+  const stop = new AbortController();
+  await assert.rejects(
+    say(async () => {
+      stop.abort();
+      throw TypeError("fetch failed");
+    }, stop.signal),
+    { name: "AbortError" },
+  );
+  assert.equal(launched[0].killed, undefined);
+  await assert.rejects(say(lost), stopped);
+  assert.equal(launched[0].killed, true);
+  assert.equal(launched.length, 1);
+  assert.equal(requests.length, 3);
+  // The next clip starts a fresh program with its own chance to recover.
+  await assert.rejects(say(lost), full);
+  assert.notEqual(requests[3], requests[2]);
+  assert.equal(launched[1].killed, undefined);
+  assert.equal(await say(healthy), "Scroll down");
+});
+
+test("late speech connections cannot change the next clip’s recovery", async (t) => {
+  const { server, launched } = fixture({ free: () => 0.1 });
+  usePackagedWhisper(server);
+  t.after(() => {
+    usePackagedWhisper(null);
+    server.close();
+  });
+  const say = (request) =>
+    transcribe(wav, request, new AbortController().signal, "en");
+  const lost = async () => {
+    throw TypeError("fetch failed");
+  };
+  const started = Promise.withResolvers();
+  const reply = Promise.withResolvers();
+  const stale = say(() => {
+    started.resolve();
+    return reply.promise;
+  });
+  await Promise.race([started.promise, stale]);
+  await assert.rejects(say(lost), /Your computer’s memory is full/);
+  reply.resolve(ok({ text: "Scroll down." }));
+  await stale;
+  await assert.rejects(say(lost), /Voice stopped unexpectedly/);
+  assert.equal(launched[0].killed, true);
+});
+
 // Answers like the packaged server: the words, and with `verbose_json` how
 // likely each language is, whichever one it was told to write.
 const spoken = (odds, texts) => {

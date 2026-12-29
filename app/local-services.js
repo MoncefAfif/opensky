@@ -541,10 +541,15 @@ async function transcribe(wav, request, signal, language, tr, clip) {
       server?.restart(url);
       return Error(server ? "Voice stopped unexpectedly. Try again." : text);
     };
+    // A preview can finish after the next clip. Give each read its own
+    // record so a late result can't change the newer connection's history.
+    const connection = { lostUrl: server?.connection?.lostUrl };
+    if (server?.url === url) server.connection = connection;
     const timeout = (error) => {
       // Its own limit says nothing about how fast this computer reads a clip.
       if (whole) return error;
       if (server && !signal.aborted && error?.name === "TimeoutError") {
+        connection.lostUrl = null;
         // On a slow computer, or while memory is full, a clip can take too long
         // once. The next one gets a shorter window. One that was quick before,
         // or takes too long again, is stuck.
@@ -571,13 +576,22 @@ async function transcribe(wav, request, signal, language, tr, clip) {
     }).catch((error) => {
       if (error.message !== "fetch failed") throw timeout(error);
       if (requestSignal.aborted) throw timeout(requestSignal.reason);
-      if (server?.crowded) throw Error(memoryFull);
+      // Windows may have moved it to disk. Give it one chance to recover,
+      // but don't keep trying a program that no longer takes connections.
+      if (
+        server?.crowded &&
+        (server.connection !== connection || connection.lostUrl !== url)
+      ) {
+        connection.lostUrl = url;
+        throw Error(memoryFull);
+      }
       // Our own program can still be running when nobody answers there.
       throw failed(
         "Local Whisper disconnected. Restart whisper-server and try again.",
       );
     });
     if (requestSignal.aborted) throw timeout(requestSignal.reason);
+    connection.lostUrl = null;
     if (!res.ok)
       throw failed("Local speech recognition failed. Check whisper-server.");
     const data = await res.json().catch((error) => {
