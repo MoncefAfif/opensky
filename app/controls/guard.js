@@ -1611,11 +1611,12 @@ class Guard {
         [frame, at] = await Promise.all([next(), this.focused()]);
         signal.throwIfAborted();
         // A pane can bounce back at the end of a document. A field can
-        // reject a value after briefly displaying it. Check the final view.
-        if (scrolling || field) {
+        // reject a value after briefly displaying it. A button can light up
+        // and go dark again. Check the final view before reporting success
+        // or sending keys. Keep immediate feedback for clicks in a row.
+        if (scrolling || field || (local && (looking || narrow))) {
           if (frame !== last) same = unchanged(frame);
         } else same &&= unchanged(frame);
-        // A button that lit up under the pointer and went dark again isn't it.
         moved = looking && turned();
         waiting =
           opening && ((!hand?.there && behind()) || hand?.atApp?.() === false);
@@ -1692,7 +1693,7 @@ class Guard {
           ? window === false ||
             !this.patchMatches(earlier, frame, { action: "wait" }, window)
           : quiet !== true);
-      if (atFirst && theirs) {
+      if ((atFirst || same) && theirs) {
         same = true;
         sent = false;
         disturbed = true;
