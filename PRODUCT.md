@@ -881,7 +881,7 @@ A way to click by voice without describing anything. Say “Show numbers” and 
 | **NUM-3** | Clicking a number always asks first and shows which button it is. Speech can mishear a number. |
 | **NUM-4** | A number that isn’t there is never guessed, and never passed on to an AI. **Try again** and **Carry on** keep a numbered selection local even after the numbers disappear. Without numbers on the screen, a request that names something, such as “Click three dots”, “Click one of the results” or “Click 10:30”, is no selection and goes to the AI. |
 | **NUM-5** | Buttons with an unclear position are left out instead of getting a wrong number. |
-| **NUM-6** | A button that’s still there keeps its number the next time you ask, also after it moved. New buttons take the lowest free numbers. If most buttons are new, the count starts over from the top. |
+| **NUM-6** | A button that’s still there keeps its number the next time you ask, also after it moved. When several nearby buttons have the same name, the closest matches keep their numbers first. New buttons take the lowest free numbers. If most buttons are new, the count starts over from the top. |
 | **NUM-7** | If numbers can’t be shown at all, Opensky says why. On X11 it names the packages to install. On a Wayland desktop it says that this doesn’t work there yet. |
 
 ### Screens
