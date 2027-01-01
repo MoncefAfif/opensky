@@ -874,14 +874,17 @@ async function heardName(wav, request, signal) {
     };
     for (const [name, value] of Object.entries(fields))
       form.append(name, value);
+    const reading = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
     const res = await request(url + "/inference", {
       method: "POST",
       body: form,
       redirect: "error",
-      signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+      signal: reading,
     });
+    reading.throwIfAborted();
     // Whoever said it will say it again.
     const text = res.ok && (await res.json())?.text;
+    reading.throwIfAborted();
     return typeof text === "string" ? plain(text) : "";
   }
   const text = await read();

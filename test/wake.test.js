@@ -137,6 +137,49 @@ test("somebody's own speech server never hears what's said before “Hey Opensky
   assert.deepEqual(asked, ["http://127.0.0.1:1/secret/inference"]);
 });
 
+test("an expired wake phrase cannot open the bar or ask for a second reading", async (t) => {
+  usePackagedWhisper({ start: async () => "http://127.0.0.1:1/secret" });
+  t.after(() => usePackagedWhisper(null));
+  let deadline;
+  t.mock.method(AbortSignal, "timeout", () => {
+    deadline = new AbortController();
+    return deadline.signal;
+  });
+  for (const late of ["headers", "words", "almost", "second"]) {
+    let calls = 0,
+      bodies = 0,
+      fresh = false;
+    const request = async () => {
+      calls++;
+      const near = (late === "almost" || late === "second") && calls === 1;
+      if (!fresh && late === "headers") deadline.abort();
+      return {
+        ok: true,
+        async json() {
+          bodies++;
+          if (!fresh && !(late === "second" && near)) deadline.abort();
+          return {
+            text: near ? "Hey, open spy!" : "Hey Opensky, scroll down.",
+          };
+        },
+      };
+    };
+    const { push, heard } = waiting(({ audio, signal }) =>
+      heardName(audio, request, signal),
+    );
+    await push(45, 4000);
+    await push(6, 20);
+    assert.equal(heard(), 0, late);
+    assert.equal(calls, late === "second" ? 2 : 1, late);
+    assert.equal(bodies, late === "headers" ? 0 : calls, late);
+    fresh = true;
+    await push(40, 20);
+    await push(45, 4000);
+    await push(6, 20);
+    assert.equal(heard(), 1, late);
+  }
+});
+
 test("a request in the same breath goes on to the bar, whole and in order", async () => {
   const { wake, reads, push, heard } = waiting(["open"]);
   await push(100, 20);
